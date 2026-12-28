@@ -1,5 +1,9 @@
+import 'package:UangKu/l10n/app_language.dart';
 import 'package:UangKu/theme/theme_extensions.dart';
 import 'package:flutter/material.dart';
+import 'package:UangKu/widgets/money_text.dart';
+import 'package:UangKu/widgets/form_field_surface.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:intl/intl.dart';
 import 'package:UangKu/features/form_data/transaction_form_data.dart';
 
@@ -43,56 +47,45 @@ class StepHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = activeColor ?? context.colors.primary;
-    final inactive = context.extra.grayColor;
-    final subtitle_color = context.extra.grayText;
-    // final inactive = Colors.black;
+    final active = activeColor ?? context.extra.primaryAction;
+    final inactive = context.colors.secondaryContainer;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Row(
-          children: [
-            // Title
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
+        // Title and subtitle
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: context.text.headlineLarge),
+              Text(
+                subtitle,
+                style: context.text.bodyMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
                 ),
               ),
-            ),
-
-            // Step indicator
-            if (showIndicatorStep && totalSteps > 1) ...[
-              const SizedBox(width: 12),
-              _StepIndicator(
-                currentStep: currentStep,
-                totalSteps: totalSteps,
-                activeColor: active,
-                inactiveColor: inactive,
-              ),
             ],
-
-            // Close button
-            if (showCloseButton)
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
-              ),
-          ],
-        ),
-
-        const SizedBox(height: 2),
-
-        Text(
-          subtitle,
-          style: context.text.bodySmall?.copyWith(
-            color: subtitle_color,
           ),
         ),
+
+        // Step indicator (vertically centered)
+        if (showIndicatorStep && totalSteps > 1) ...[
+          const SizedBox(width: AppDimensions.space8),
+          _StepIndicator(
+            currentStep: currentStep,
+            totalSteps: totalSteps,
+            activeColor: active,
+            inactiveColor: inactive,
+          ),
+        ],
+
+        // Close button (vertically centered)
+        if (showCloseButton)
+          IconButton(
+            onPressed: () => Navigator.pop(context),
+            icon: const Icon(PhosphorIconsBold.x),
+          ),
       ],
     );
   }
@@ -119,10 +112,12 @@ class _StepIndicator extends StatelessWidget {
         final isCurrent = index == currentStep;
         // final isCompleted = index < currentStep;
         // final isActive = isCurrent || isCompleted; // for showing color to previous step
-        final isActive = isCurrent; // only active 
+        final isActive = isCurrent; // only active
 
         return Padding(
-          padding: EdgeInsets.only(right: index != totalSteps - 1 ? 4 : 0),
+          padding: EdgeInsetsDirectional.only(
+            end: index != totalSteps - 1 ? AppDimensions.space8 : 0,
+          ),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeInOut,
@@ -130,7 +125,7 @@ class _StepIndicator extends StatelessWidget {
             height: 8,
             decoration: BoxDecoration(
               color: isActive ? activeColor : inactiveColor,
-              borderRadius: BorderRadius.circular(100),
+              borderRadius: AppDimensions.controlRadius,
             ),
           ),
         );
@@ -138,7 +133,6 @@ class _StepIndicator extends StatelessWidget {
     );
   }
 }
-
 
 /// Simple placeholder page for flows (budget, credit) that don't have
 /// dedicated form data yet. Swap these out once those flows are built.
@@ -148,53 +142,26 @@ class PlaceholderStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(decoration: InputDecoration(labelText: label));
-  }
-}
-
-
-
-/// Optional note field, shared by the Expense / Income flows.
-class DetailsStep extends StatefulWidget {
-  final TransactionFormData formData;
-  const DetailsStep({super.key, required this.formData});
-
-  @override
-  State<DetailsStep> createState() => _DetailsStepState();
-}
-
-class _DetailsStepState extends State<DetailsStep> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.formData.note);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: _controller,
-      maxLines: 3,
-      decoration: const InputDecoration(
-        labelText: 'Note (optional)',
-        border: OutlineInputBorder(),
-      ),
-      onChanged: (val) => widget.formData.note = val,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FormFieldHeader(label: label),
+        FormFieldSurface(
+          child: TextField(
+            decoration: FormFieldSurface.inputDecoration.copyWith(
+              hintText: context.tr('Enter {0}', [label.toLowerCase()]),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
-
 
 /// From / to account picker for the Transfer flow.
 class TransferDetailsStep extends StatelessWidget {
   final TransactionFormData formData;
   const TransferDetailsStep({super.key, required this.formData});
-
-  // TODO: replace with real accounts pulled from the wallet repository.
-  static const _accounts = ['Cash', 'Bank BCA', 'Bank Mandiri', 'E-Wallet'];
 
   @override
   Widget build(BuildContext context) {
@@ -204,30 +171,31 @@ class TransferDetailsStep extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DropdownButtonFormField<String>(
-              initialValue: formData.fromAccount,
-              decoration: const InputDecoration(labelText: 'From'),
-              items: _accounts
-                  .map((a) => DropdownMenuItem(value: a, child: Text(a)))
-                  .toList(),
-              onChanged: (val) {
-                formData.fromAccount = val;
-                formData.notifyListeners();
-              },
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: formData.toAccount,
-              decoration: const InputDecoration(labelText: 'To'),
-              items: _accounts
-                  .where((a) => a != formData.fromAccount)
-                  .map((a) => DropdownMenuItem(value: a, child: Text(a)))
-                  .toList(),
-              onChanged: (val) {
-                formData.toAccount = val;
-                formData.notifyListeners();
-              },
-            ),
+            // DropdownButtonFormField<String>(
+            //   initialValue: formData.fromAccount,
+            //   decoration: const InputDecoration(labelText: 'From'),
+            //   items: _accounts
+            //       .map((a) => DropdownMenuItem(value: a, child: Text(a)))
+            //       .toList(),
+            //   onChanged: (val) {
+            //     formData.fromAccount = val;
+            //     formData.notifyListeners();
+            //   },
+            // ),
+            // const SizedBox(height: 12),
+            // DropdownButtonFormField<String>(
+            //   initialValue: formData.toAccount,
+            //   decoration: const InputDecoration(labelText: 'To'),
+            //   items: _accounts
+            //       .where((a) => a != formData.fromAccount)
+            //       .map((a) => DropdownMenuItem(value: a, child: Text(a)))
+            //       .toList(),
+            //   onChanged: (val) {
+            //     formData.toAccount = val;
+            //     formData.notifyListeners();
+            //   },
+            // ),
+            Text(context.tr('Choose a wallet')),
           ],
         );
       },
@@ -242,42 +210,53 @@ class ConfirmationStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final currency =
-        NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final currency = NumberFormat.currency(
+      locale: 'id_ID',
+      symbol: 'Rp ',
+      decimalDigits: 0,
+    );
 
     return AnimatedBuilder(
       animation: formData,
       builder: (context, _) {
         final rows = <MapEntry<String, String>>[
-          MapEntry('Type', formData.type.name),
-          MapEntry('Amount', currency.format(formData.amount.value)),
-          if (formData.type != TransactionType.transfer) ...[
-            MapEntry('Category', formData.category ?? '-'),
-            MapEntry(
-                'Note', (formData.note?.isNotEmpty ?? false) ? formData.note! : '-'),
-          ] else ...[
-            MapEntry('From', formData.fromAccount ?? '-'),
-            MapEntry('To', formData.toAccount ?? '-'),
-          ],
+          MapEntry(context.tr('Type'), context.tr(formData.type.name)),
+          MapEntry(
+            context.tr('Amount'),
+            currency.format(formData.amount.value),
+          ),
+          // if (formData.type != TransactionType.transfer) ...[
+          //   MapEntry('Category', formData.category ?? '-'),
+          //   MapEntry(
+          //       'Note', (formData.note?.isNotEmpty ?? false) ? formData.note! : '-'),
+          // ] else ...[
+          //   MapEntry('From', formData.fromAccount ?? '-'),
+          //   MapEntry('To', formData.toAccount ?? '-'),
+          // ],
         ];
 
         return Column(
           children: rows
               .map(
                 (r) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: AppDimensions.space8,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         r.key,
-                        style: context.text.bodyMedium
-                            ?.copyWith(color: context.extra.grayText),
+                        style: context.text.bodyMedium?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
                       ),
-                      Text(
+                      MoneyText(
                         r.value,
-                        style: context.text.bodyMedium
-                            ?.copyWith(fontWeight: FontWeight.bold),
+                        symbol: 'Rp',
+                        style: context.text.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),

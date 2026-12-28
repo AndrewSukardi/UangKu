@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:UangKu/theme/theme_extensions.dart';
+import 'package:UangKu/widgets/pressable.dart';
 
 class StepHeader extends StatelessWidget {
   final String title;
@@ -37,15 +38,15 @@ class StepHeader extends StatelessWidget {
             if (subtitle != '')
               Text(
                 subtitle,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: context.extra.grayText),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
               ),
           ],
         ),
 
         Row(
-          spacing: 2,
+          spacing: AppDimensions.space8,
           children: [
             if (showIndicatorStep)
               StepDotsIndicator(
@@ -55,12 +56,17 @@ class StepHeader extends StatelessWidget {
               ),
 
             if (showCloseButton)
-              InkWell(
-                borderRadius: BorderRadius.circular(15),
-                onTap: onClose ?? () => Navigator.pop(context),
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Icon(PhosphorIconsRegular.xCircle, size: 26),
+              Pressable.feedback(
+                child: InkWell(
+                  borderRadius: AppDimensions.iconButtonRadius,
+                  onTap: onClose ?? () => Navigator.pop(context),
+                  child: const Padding(
+                    padding: EdgeInsets.all(AppDimensions.space8),
+                    child: Icon(
+                      PhosphorIconsRegular.xCircle,
+                      size: AppDimensions.iconSize,
+                    ),
+                  ),
                 ),
               ),
           ],
@@ -94,7 +100,7 @@ class StepDotsIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final inactive = inactiveColor ?? Colors.grey.shade300;
+    final inactive = inactiveColor ?? context.colors.secondaryContainer;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -108,7 +114,7 @@ class StepDotsIndicator extends StatelessWidget {
           height: size,
           decoration: BoxDecoration(
             color: isActive ? activeColor : inactive,
-            borderRadius: BorderRadius.circular(size),
+            borderRadius: AppDimensions.controlRadius,
           ),
         );
       }),
@@ -155,9 +161,9 @@ class StepDotsIndicator extends StatelessWidget {
 //                   child: Center(
 //                     child: step < currentStep
 //                         ? const Icon(
-//                             Icons.check,
+//                             PhosphorIconsBold.check,
 //                             color: Colors.white,
-//                             size: 18,
+//                             size: AppDimensions.iconSize,
 //                           )
 //                         : Text(
 //                             "${step + 1}",

@@ -17,7 +17,7 @@ class RouterIcon extends StatelessWidget {
       height: 50,
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppDimensions.controlRadius,
       ),
       child: Center(child: Image.asset(assetPath, width: 30, height: 30)),
     );
@@ -42,28 +42,25 @@ class RouterIconText extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: 90,
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+      padding: const EdgeInsets.symmetric(
+        vertical: AppDimensions.space8,
+        horizontal: AppDimensions.space8,
+      ),
 
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppDimensions.controlRadius,
         border: selected
-            ? Border.all(color: context.colors.primary, width: 2)
-            : null,
-        boxShadow: [
-          BoxShadow(
-            color: context.colors.shadow.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+            ? Border.all(color: context.extra.primaryAction, width: 2)
+            : Border.fromBorderSide(AppSurface.edge(context.colors)),
+        boxShadow: AppSurface.shadows(context.colors),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min, // <-- add this
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Image.asset(assetPath, width: 30, height: 30),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppDimensions.space8),
           Text(
             label,
             maxLines: 1,

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
 
+export 'app_dimensions.dart';
+export 'app_surface.dart';
+export 'app_typography.dart';
+
 extension ThemeContext on BuildContext {
   ThemeData get theme => Theme.of(this);
 
@@ -10,4 +14,5 @@ extension ThemeContext on BuildContext {
 
   TextTheme get text => theme.textTheme;
 
+  TextStyle? get pageTitleStyle => text.titleMedium;
 }
