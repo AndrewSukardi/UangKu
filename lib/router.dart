@@ -1,13 +1,22 @@
+import 'package:UangKu/l10n/app_language.dart';
 import 'package:UangKu/theme/theme_extensions.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter/services.dart';
 
 import 'features/home/home_page.dart';
+import 'features/onboarding/onboarding_page.dart';
+import 'features/onboarding/setup_progress.dart';
 import 'features/wallet/wallet_page.dart';
-import 'features/budget/budget_page.dart';
-import 'features/credit/credit_page.dart';
+import 'features/chart/chart_page.dart';
+import 'features/more/more_page.dart';
 import 'features/sheet/action_sheet.dart';
+import 'package:UangKu/widgets/floating_bottom_bar.dart';
+import 'package:UangKu/widgets/pressable.dart';
+import 'package:UangKu/features/page/transaction.dart';
+import 'package:UangKu/core/app_motion.dart';
 
 StatefulShellBranch addBraches(String path, Widget page) {
   return StatefulShellBranch(
@@ -15,54 +24,51 @@ StatefulShellBranch addBraches(String path, Widget page) {
       GoRoute(
         path: path,
         builder: (context, state) {
-          return page;
+          return OnboardingGate(child: page);
         },
       ),
     ],
   );
 }
 
-NavigationDestination navigationPage(String label, Icon outline, Icon fill) {
-  return NavigationDestination(icon: outline, selectedIcon: fill, label: label);
-}
-
 final router = GoRouter(
   initialLocation: '/home',
 
   routes: [
+    GoRoute(path: '/target', redirect: (_, _) => '/more'),
+    GoRoute(path: '/chart', redirect: (_, _) => '/analytics'),
     StatefulShellRoute.indexedStack(
       builder: (context, state, navigationShell) {
-        return MainPage(navigationShell: navigationShell);
+        // Keep the branch navigator mounted so Android Back reaches PopScope.
+        return Consumer(
+          builder: (_, ref, _) => ref.watch(setupRequiredProvider)
+              ? navigationShell
+              : MainPageShell(navigationShell: navigationShell),
+        );
       },
       branches: [
         addBraches('/home', const HomePage()),
-        addBraches('/history', const WalletPage()),
-        addBraches('/budget', const BudgetPage()),
-        addBraches('/credit', const CreditPage()),
+        addBraches('/wallet', const WalletPage()),
+        addBraches('/analytics', const AnalyticsPage()),
+        addBraches('/more', const MorePage()),
       ],
     ),
   ],
 );
 
-class MainPage extends StatefulWidget {
+class MainPageShell extends StatefulWidget {
   final StatefulNavigationShell navigationShell;
-
-  const MainPage({super.key, required this.navigationShell});
+  const MainPageShell({super.key, required this.navigationShell});
 
   @override
-  State<MainPage> createState() => _MainPageState();
+  State<MainPageShell> createState() => _MainPageShellState();
 }
 
-class _MainPageState extends State<MainPage> {
-  // One GlobalKey per nav item icon, used to measure its on-screen center
-  // so the indicator dash can animate underneath it.
-  final List<GlobalKey> _itemKeys = List.generate(4, (_) => GlobalKey());
-  final GlobalKey _stackKey = GlobalKey();
-
-  @override
-  void initState() {
-    super.initState();
-  }
+class _MainPageShellState extends State<MainPageShell> {
+  bool _navVisible = true;
+  Animation<double> _walletChooser = kAlwaysDismissedAnimation;
+  bool get _onWalletTab => widget.navigationShell.currentIndex == 1;
+  bool get _onMoreTab => widget.navigationShell.currentIndex == 3;
 
   void _onTap(int index) {
     widget.navigationShell.goBranch(
@@ -71,175 +77,146 @@ class _MainPageState extends State<MainPage> {
     );
   }
 
- 
+  @override
+  void didUpdateWidget(MainPageShell old) {
+    super.didUpdateWidget(old);
+    if (old.navigationShell.currentIndex !=
+        widget.navigationShell.currentIndex) {
+      _navVisible = true;
+      _walletChooser = kAlwaysDismissedAnimation;
+    }
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (_onWalletTab || _onMoreTab) return false;
+    if (n.metrics.axis != Axis.vertical) return false;
+    if (n is! ScrollUpdateNotification) return false;
+
+    final m = n.metrics;
+    final delta = n.scrollDelta ?? 0;
+    final atTop = m.pixels <= m.minScrollExtent + 1;
+    final atBottom = m.pixels >= m.maxScrollExtent - 1;
+
+    bool? visible;
+    if (atTop) {
+      visible = true;
+    } else if (atBottom) {
+      visible = delta < 0;
+    } else if (delta > 1) {
+      visible = false;
+    } else if (delta < -1) {
+      visible = true;
+    }
+
+    if (visible != null && visible != _navVisible) {
+      setState(() => _navVisible = visible!);
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Re-measure every build so a tab switch (even via deep link/back button)
-    // moves the dash to the right spot.
-
+    final duration = AppMotion.transitionFor(context);
+    final navVisible = _onWalletTab
+        ? MediaQuery.viewInsetsOf(context).bottom == 0
+        : _navVisible;
     return Scaffold(
-      extendBody: true,
-      body: widget.navigationShell,
-
-      bottomNavigationBar: _buildFloatingNavBar(context),
-    );
-  }
-
-  Widget _buildFloatingNavBar(BuildContext context) {
-    return SafeArea(
-      minimum: const EdgeInsets.only(bottom: 25),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Material(
-          color: context.colors.onPrimary,
-          elevation: 8,
-          shadowColor: context.colors.shadow,
-          borderRadius: BorderRadius.circular(28),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: SizedBox(
-              height: 60,
-              child: Stack(
-                key: _stackKey,
-                clipBehavior: Clip.none,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _navItem(
-                          context,
-                          index: 0,
-                          label: "Home",
-                          outline: PhosphorIconsRegular.house,
-                          fill: PhosphorIconsBold.house,
-                        ),
-                      ),
-                      Expanded(
-                        child: _navItem(
-                          context,
-                          index: 1,
-                          label: "History",
-                          outline: PhosphorIconsRegular.listDashes,
-                          fill: PhosphorIconsBold.listDashes,
-                        ),
-                      ),
-
-                      // Centered FAB, inline with the nav items
-                      _buildFab(context),
-
-                      Expanded(
-                        child: _navItem(
-                          context,
-                          index: 2,
-                          label: "Budget",
-                          outline: PhosphorIconsRegular.handCoins,
-                          fill: PhosphorIconsBold.handCoins,
-                        ),
-                      ),
-                      Expanded(
-                        child: _navItem(
-                          context,
-                          index: 3,
-                          label: "Credit",
-                          outline: PhosphorIconsRegular.creditCard,
-                          fill: PhosphorIconsBold.creditCard,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  // // Sliding underline dash, anchored to the bottom of the bar
-                  // if (_indicatorLeft != null)
-                  //   AnimatedPositioned(
-                  //     duration: const Duration(milliseconds: 280),
-                  //     curve: Curves.easeOutCubic,
-                  //     left: _indicatorLeft!,
-                  //     bottom: 0,
-                  //     width: _pillWidth,
-                  //     height: _pillHeight,
-                  //     child: DecoratedBox(
-                  //       decoration: BoxDecoration(
-                  //         color: Theme.of(context).colorScheme.primary,
-                  //         borderRadius: BorderRadius.circular(_pillHeight),
-                  //       ),
-                  //     ),
-                  //   ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _navItem(
-    BuildContext context, {
-    required int index,
-    required String label,
-    required IconData outline,
-    required IconData fill,
-  }) {
-    final selected = widget.navigationShell.currentIndex == index;
-
-    final color = selected
-        ? Theme.of(context).colorScheme.primary
-        : Theme.of(context).colorScheme.onSurfaceVariant;
-
-    return InkWell(
-      onTap: () => _onTap(index),
-      borderRadius: BorderRadius.circular(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          // This container is what gets measured by _itemKeys — its center
-          // is where the underline dash animates to.
-          Container(
-            key: _itemKeys[index],
-            width: 40,
-            height: 32,
-            alignment: Alignment.center,
-            child: Icon(selected ? fill : outline, color: color, size: 24),
+          NotificationListener<WalletChooserNotification>(
+            onNotification: (notification) {
+              if (_onWalletTab) {
+                setState(() => _walletChooser = notification.progress);
+              }
+              return true;
+            },
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScroll,
+              child: widget.navigationShell,
+            ),
           ),
-          if (selected)
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                color: color,
-                fontWeight: FontWeight.w600,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              ignoring: !navVisible,
+              child: AnimatedSlide(
+                offset: navVisible ? Offset.zero : const Offset(0, 1.2),
+                duration: duration,
+                curve: navVisible ? Curves.easeOutCubic : Curves.easeInOutCubic,
+                child: AnimatedOpacity(
+                  opacity: navVisible ? 1 : 0,
+                  duration: duration,
+                  curve: Curves.easeInOut,
+                  child: _buildBottomBar(context),
+                ),
               ),
             ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildFab(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Material(
-        color: Theme.of(context).colorScheme.primary,
-        shape: const CircleBorder(),
-        elevation: 4,
-        shadowColor: context.colors.shadow,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            showModalBottomSheet(
-              context: context,
-              builder: (sheetContext) => const ActionSheet(isRouter: true),
-            );
-          },
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Icon(
-              PhosphorIconsBold.plus,
-              size: 24,
-              color: context.colors.onPrimary,
+  Widget _buildBottomBar(BuildContext context) {
+    return FloatingBottomBar(
+      collapse: _onWalletTab ? _walletChooser : kAlwaysDismissedAnimation,
+      selectedIndex: widget.navigationShell.currentIndex,
+      onSelected: _onTap,
+      destinations: [
+        (
+          label: context.tr('Overview'),
+          icon: PhosphorIconsRegular.house,
+          selectedIcon: PhosphorIconsFill.house,
+        ),
+        (
+          label: context.tr('Wallet'),
+          icon: PhosphorIconsRegular.creditCard,
+          selectedIcon: PhosphorIconsBold.creditCard,
+        ),
+        (
+          label: context.tr('Analytics'),
+          icon: PhosphorIconsRegular.chartPieSlice,
+          selectedIcon: PhosphorIconsFill.chartPieSlice,
+        ),
+        (
+          label: context.tr('More'),
+          icon: PhosphorIconsRegular.circlesFour,
+          selectedIcon: PhosphorIconsFill.circlesFour,
+        ),
+      ],
+      action: _buildAddAction(context),
+    );
+  }
+
+  Widget _buildAddAction(BuildContext context) {
+    return Semantics(
+      label: context.tr('Add transaction'),
+      button: true,
+      child: Pressable(
+        pressedScale: 0.9,
+        onTap: () => TransactionPage.open(context),
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          QuickAddSheet.show(context);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            vertical: FloatingBottomBar.verticalInset,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: context.colors.primary,
+              shape: BoxShape.circle,
+            ),
+            child: Center(
+              child: Icon(
+                PhosphorIconsBold.plus,
+                size: AppDimensions.space16,
+                color: context.colors.onPrimary,
+              ),
             ),
           ),
         ),
