@@ -1,0 +1,1486 @@
+import 'package:UangKu/l10n/app_language.dart';
+
+enum CategoryGroup {
+  finance('Money & finance'),
+  everyday('Everyday spending'),
+  shopping('Shopping'),
+  home('Home & family'),
+  health('Health & fitness'),
+  leisure('Travel & leisure'),
+  other('Other');
+
+  const CategoryGroup(this._label);
+
+  final String _label;
+  String get label => tr(_label);
+}
+
+enum EmojiSection {
+  finance('Money & finance'),
+  food('Food & drink'),
+  transport('Transport'),
+  entertainment('Entertainment'),
+  shopping('Shopping'),
+  debt('Debt & repayment'),
+  targets('Targets & goals'),
+  travel('Travel & places'),
+  nature('Animals & nature'),
+  activities('Activities'),
+  objects('Objects'),
+  symbols('Symbols'),
+
+  // Keep these glyphs resolvable for categories saved with the old picker.
+  people('Smileys & people'),
+  flags('Flags');
+
+  const EmojiSection(this._label);
+
+  final String _label;
+  String get label => tr(_label);
+}
+
+enum CategoryGlyph {
+  food(
+    'Food & drink',
+    '🍽️',
+    CategoryGroup.everyday,
+    'makan makanan minum restoran restaurant',
+  ),
+  coffee(
+    'Coffee',
+    '☕',
+    CategoryGroup.everyday,
+    'kopi kafe cafe espresso latte',
+  ),
+  groceries(
+    'Groceries',
+    '🛒',
+    CategoryGroup.everyday,
+    'belanja bahan pokok sembako supermarket pasar',
+  ),
+  rice('Rice', '🍚', CategoryGroup.everyday, 'nasi beras'),
+  noodles('Noodles', '🍜', CategoryGroup.everyday, 'mie mi bakmi ramen'),
+  riceBowl(
+    'Meal bowl',
+    '🍲',
+    CategoryGroup.everyday,
+    'soto sop sup masakan soup',
+  ),
+  takeout(
+    'Takeout',
+    '🥡',
+    CategoryGroup.everyday,
+    'pesan antar bungkus food delivery',
+  ),
+  fastFood(
+    'Fast food',
+    '🍔',
+    CategoryGroup.everyday,
+    'makanan cepat saji burger',
+  ),
+  pizza('Pizza', '🍕', CategoryGroup.everyday, 'piza'),
+  chicken('Chicken', '🍗', CategoryGroup.everyday, 'ayam lauk'),
+  bread('Bread', '🍞', CategoryGroup.everyday, 'roti bakery toast'),
+  cake('Cake', '🍰', CategoryGroup.everyday, 'kue bolu dessert'),
+  iceCream('Ice cream', '🍦', CategoryGroup.everyday, 'es krim dessert'),
+  snacks(
+    'Snacks',
+    '🍿',
+    CategoryGroup.everyday,
+    'jajan jajanan camilan cemilan popcorn',
+  ),
+  fruit('Fruit', '🍎', CategoryGroup.everyday, 'buah apel apple'),
+  vegetables(
+    'Vegetables',
+    '🥦',
+    CategoryGroup.everyday,
+    'sayur sayuran brokoli broccoli',
+  ),
+  tea('Tea', '🍵', CategoryGroup.everyday, 'teh matcha'),
+  bubbleTea('Bubble tea', '🧋', CategoryGroup.everyday, 'boba minuman'),
+  drinks('Drinks', '🥤', CategoryGroup.everyday, 'minuman es soda juice jus'),
+  dining(
+    'Dining out',
+    '🥢',
+    CategoryGroup.everyday,
+    'restoran restaurant makan sumpit',
+  ),
+  croissant('Croissant', '🥐', CategoryGroup.everyday, 'roti bakery pastry'),
+  skewers('Skewers', '🍢', CategoryGroup.everyday, 'sate satay odeng jajanan'),
+  pudding('Pudding', '🍮', CategoryGroup.everyday, 'puding dessert manisan'),
+  transport(
+    'Transport',
+    '🚗',
+    CategoryGroup.everyday,
+    'transportasi car mobil kendaraan',
+  ),
+  publicTransport(
+    'Public transport',
+    '🚆',
+    CategoryGroup.everyday,
+    'kereta train KRL MRT angkutan umum',
+  ),
+  motorcycle(
+    'Motorcycle',
+    '🏍️',
+    CategoryGroup.everyday,
+    'motor sepeda motor ojek',
+  ),
+  scooter('Scooter', '🛵', CategoryGroup.everyday, 'skuter ojek gojek grab'),
+  bus(
+    'Bus',
+    '🚌',
+    CategoryGroup.everyday,
+    'bis angkot transjakarta angkutan umum',
+  ),
+  taxi('Taxi', '🚕', CategoryGroup.everyday, 'taksi grab gocar ride'),
+  bicycle('Bicycle', '🚲', CategoryGroup.everyday, 'sepeda bike'),
+  metro.browse(
+    'Metro',
+    '🚇',
+    'MRT LRT kereta subway',
+    EmojiSection.transport,
+    CategoryGroup.everyday,
+  ),
+  minibus.browse(
+    'Minibus',
+    '🚐',
+    'angkot travel shuttle van',
+    EmojiSection.transport,
+    CategoryGroup.everyday,
+  ),
+  pickupTruck.browse(
+    'Pickup truck',
+    '🛻',
+    'pikap mobil bak truk rental',
+    EmojiSection.transport,
+    CategoryGroup.everyday,
+  ),
+  fuel(
+    'Fuel',
+    '⛽',
+    CategoryGroup.everyday,
+    'bensin BBM pertalite pertamax gas diesel solar',
+  ),
+  toll('Tolls', '🛣️', CategoryGroup.everyday, 'tol jalan highway'),
+  parking('Parking', '🅿️', CategoryGroup.everyday, 'parkir'),
+  carWash(
+    'Car wash',
+    '🧽',
+    CategoryGroup.everyday,
+    'cuci mobil motor kendaraan',
+  ),
+  mobile(
+    'Mobile',
+    '📱',
+    CategoryGroup.everyday,
+    'ponsel HP pulsa paket data phone gawai',
+  ),
+
+  shopping(
+    'Shopping',
+    '🛍️',
+    CategoryGroup.shopping,
+    'belanja toko mall retail',
+  ),
+  clothes(
+    'Clothes',
+    '👕',
+    CategoryGroup.shopping,
+    'baju pakaian kaos fashion clothing',
+  ),
+  dress('Dress', '👗', CategoryGroup.shopping, 'gaun rok busana'),
+  shoes('Shoes', '👟', CategoryGroup.shopping, 'sepatu sneakers sandal'),
+  handbag('Handbag', '👜', CategoryGroup.shopping, 'tas dompet purse'),
+  accessories(
+    'Accessories',
+    '💍',
+    CategoryGroup.shopping,
+    'aksesori aksesoris perhiasan cincin jewelry',
+  ),
+  beauty(
+    'Beauty',
+    '💄',
+    CategoryGroup.shopping,
+    'kosmetik rias make up makeup lipstik',
+  ),
+  skincare(
+    'Skincare',
+    '🧴',
+    CategoryGroup.shopping,
+    'perawatan kulit lotion sabun sampo',
+  ),
+  haircut(
+    'Haircut',
+    '💇',
+    CategoryGroup.shopping,
+    'potong rambut salon cukur barber',
+  ),
+  electronics(
+    'Electronics',
+    '💻',
+    CategoryGroup.shopping,
+    'elektronik laptop komputer gadget',
+  ),
+  headphones(
+    'Headphones',
+    '🎧',
+    CategoryGroup.shopping,
+    'headset earphone audio',
+  ),
+  giftWrap(
+    'Wrapping & crafts',
+    '🎀',
+    CategoryGroup.shopping,
+    'pita bungkus kado kerajinan',
+  ),
+  gift('Gift', '🎁', CategoryGroup.shopping, 'kado hadiah ulang tahun present'),
+  parcel('Parcel', '📦', CategoryGroup.shopping, 'paket kardus online belanja'),
+  delivery(
+    'Delivery',
+    '🚚',
+    CategoryGroup.shopping,
+    'kurir ongkir pengiriman ekspedisi shipping',
+  ),
+  voucher(
+    'Voucher',
+    '🎫',
+    CategoryGroup.shopping,
+    'kupon diskon coupon discount promo',
+  ),
+  mall(
+    'Mall',
+    '🏬',
+    CategoryGroup.shopping,
+    'mal pusat belanja department store',
+  ),
+  jeans('Jeans', '👖', CategoryGroup.shopping, 'jin denim celana pants'),
+  sunglasses(
+    'Sunglasses',
+    '🕶️',
+    CategoryGroup.shopping,
+    'kacamata hitam fashion',
+  ),
+
+  housing(
+    'Housing',
+    '🏠',
+    CategoryGroup.home,
+    'rumah tempat tinggal sewa kontrakan kos rent mortgage',
+  ),
+  apartment(
+    'Apartment',
+    '🏢',
+    CategoryGroup.home,
+    'apartemen kos sewa bangunan',
+  ),
+  bills(
+    'Utilities',
+    '💡',
+    CategoryGroup.home,
+    'tagihan listrik PLN electricity bills',
+  ),
+  water('Water', '💧', CategoryGroup.home, 'air PDAM tagihan'),
+  internet(
+    'Internet',
+    '🌐',
+    CategoryGroup.home,
+    'wifi wi-fi broadband jaringan modem',
+  ),
+  cookingGas(
+    'Cooking gas',
+    '🔥',
+    CategoryGroup.home,
+    'elpiji LPG kompor gas dapur',
+  ),
+  furniture(
+    'Furniture',
+    '🛋️',
+    CategoryGroup.home,
+    'furnitur sofa kursi perabot mebel',
+  ),
+  repairs(
+    'Repairs',
+    '🔧',
+    CategoryGroup.home,
+    'perbaikan servis service bengkel maintenance',
+  ),
+  tools('Tools', '🛠️', CategoryGroup.home, 'perkakas alat renovasi'),
+  laundry('Laundry', '🧺', CategoryGroup.home, 'cuci pakaian setrika'),
+  cleaning('Cleaning', '🧹', CategoryGroup.home, 'bersih kebersihan sapu'),
+  garden('Garden', '🪴', CategoryGroup.home, 'kebun taman tanaman plant'),
+  family('Family', '👪', CategoryGroup.home, 'keluarga orang tua parents'),
+  baby(
+    'Baby',
+    '🍼',
+    CategoryGroup.home,
+    'bayi anak susu popok kebutuhan childcare',
+  ),
+  pets('Pets', '🐾', CategoryGroup.home, 'hewan peliharaan kucing anjing'),
+  cat('Cat', '🐱', CategoryGroup.home, 'kucing kitten'),
+  dog('Dog', '🐶', CategoryGroup.home, 'anjing puppy'),
+  petFood('Pet food', '🦴', CategoryGroup.home, 'pakan makanan hewan tulang'),
+
+  health(
+    'Health',
+    '🩺',
+    CategoryGroup.health,
+    'kesehatan dokter klinik medical doctor',
+  ),
+  medicine(
+    'Medicine',
+    '💊',
+    CategoryGroup.health,
+    'obat apotek resep vitamin pharmacy',
+  ),
+  hospital(
+    'Hospital',
+    '🏥',
+    CategoryGroup.health,
+    'rumah sakit rawat BPJS ambulance',
+  ),
+  dental('Dental care', '🦷', CategoryGroup.health, 'gigi dokter gigi dentist'),
+  vision(
+    'Vision care',
+    '👓',
+    CategoryGroup.health,
+    'kacamata mata optik glasses',
+  ),
+  firstAid('First aid', '🩹', CategoryGroup.health, 'p3k plester luka'),
+  vaccination(
+    'Vaccination',
+    '💉',
+    CategoryGroup.health,
+    'vaksin suntik imunisasi',
+  ),
+  fitness(
+    'Fitness',
+    '🏋️',
+    CategoryGroup.health,
+    'olahraga gym latihan workout',
+  ),
+  running('Running', '🏃', CategoryGroup.health, 'lari jogging marathon'),
+  football('Football', '⚽', CategoryGroup.health, 'sepak bola futsal soccer'),
+  badminton(
+    'Badminton',
+    '🏸',
+    CategoryGroup.health,
+    'bulu tangkis raket shuttlecock',
+  ),
+  swimming('Swimming', '🏊', CategoryGroup.health, 'renang kolam pool'),
+  yoga('Yoga', '🧘', CategoryGroup.health, 'meditasi pilates wellness'),
+
+  travel(
+    'Travel',
+    '✈️',
+    CategoryGroup.leisure,
+    'jalan-jalan liburan pesawat tiket flight vacation',
+  ),
+  hotel(
+    'Hotel',
+    '🏨',
+    CategoryGroup.leisure,
+    'penginapan menginap villa akomodasi lodging',
+  ),
+  luggage('Luggage', '🧳', CategoryGroup.leisure, 'koper bagasi'),
+  camping('Camping', '⛺', CategoryGroup.leisure, 'kemah berkemah tenda'),
+  beach('Beach', '🏖️', CategoryGroup.leisure, 'pantai wisata laut holiday'),
+  mountains('Mountains', '⛰️', CategoryGroup.leisure, 'gunung mendaki hiking'),
+  boat('Boat', '⛴️', CategoryGroup.leisure, 'kapal perahu feri laut ferry'),
+  entertainment(
+    'Entertainment',
+    '🎬',
+    CategoryGroup.leisure,
+    'hiburan film bioskop movie cinema',
+  ),
+  games(
+    'Games',
+    '🎮',
+    CategoryGroup.leisure,
+    'gim permainan video game konsol',
+  ),
+  music('Music', '🎵', CategoryGroup.leisure, 'musik lagu spotify konser'),
+  concert('Concert', '🎤', CategoryGroup.leisure, 'konser karaoke musik live'),
+  events(
+    'Events',
+    '🎟️',
+    CategoryGroup.leisure,
+    'tiket acara festival admission',
+  ),
+  television.browse(
+    'Television',
+    '📺',
+    'televisi TV nonton streaming',
+    EmojiSection.entertainment,
+    CategoryGroup.leisure,
+  ),
+  filmReel.browse(
+    'Film reel',
+    '🎞️',
+    'film bioskop cinema movie',
+    EmojiSection.entertainment,
+    CategoryGroup.leisure,
+  ),
+  saxophone.browse(
+    'Saxophone',
+    '🎷',
+    'saksofon jazz konser musik',
+    EmojiSection.entertainment,
+    CategoryGroup.leisure,
+  ),
+  books('Books', '📚', CategoryGroup.leisure, 'buku bacaan novel reading'),
+  photography('Photography', '📷', CategoryGroup.leisure, 'foto kamera camera'),
+  art('Art', '🎨', CategoryGroup.leisure, 'seni lukis melukis hobi craft'),
+  sports(
+    'Sports',
+    '🏆',
+    CategoryGroup.leisure,
+    'olahraga lomba pertandingan match trophy',
+  ),
+
+  income(
+    'Income',
+    '💵',
+    CategoryGroup.finance,
+    'pendapatan pemasukan uang tunai cash earnings',
+  ),
+  work(
+    'Work',
+    '💼',
+    CategoryGroup.finance,
+    'kerja pekerjaan gaji salary payroll freelance upah',
+  ),
+  bonus('Bonus', '💰', CategoryGroup.finance, 'THR insentif komisi commission'),
+  savings(
+    'Savings',
+    '🪙',
+    CategoryGroup.finance,
+    'tabungan simpanan menabung celengan saving coin',
+  ),
+  investment(
+    'Investment',
+    '📈',
+    CategoryGroup.finance,
+    'investasi saham reksa dana dividen stock dividend',
+  ),
+  bank('Bank', '🏦', CategoryGroup.finance, 'perbankan rekening deposito'),
+  card(
+    'Card',
+    '💳',
+    CategoryGroup.finance,
+    'kartu kredit debit credit cashback',
+  ),
+  transfer('Transfer', '💸', CategoryGroup.finance, 'kirim uang remitansi'),
+  debt(
+    'Debt',
+    '🤝',
+    CategoryGroup.finance,
+    'utang hutang pinjaman piutang loan receivable',
+  ),
+  repayment(
+    'Repayment',
+    '🔙',
+    CategoryGroup.finance,
+    'bayar utang cicilan angsuran pelunasan refund',
+  ),
+  loanAgreement.browse(
+    'Loan agreement',
+    '📄',
+    'surat kontrak perjanjian pinjaman utang hutang debt',
+    EmojiSection.debt,
+    CategoryGroup.finance,
+  ),
+  installments.browse(
+    'Installments',
+    '🗓️',
+    'cicilan angsuran jadwal bayar utang repayment',
+    EmojiSection.debt,
+    CategoryGroup.finance,
+  ),
+  paidOff.browse(
+    'Paid off',
+    '🔓',
+    'lunas pelunasan bebas utang hutang debt',
+    EmojiSection.debt,
+    CategoryGroup.finance,
+  ),
+  fee(
+    'Fees',
+    '🧾',
+    CategoryGroup.finance,
+    'biaya admin kuitansi kwitansi administrasi receipt',
+  ),
+  tax('Taxes', '📑', CategoryGroup.finance, 'pajak PPN PPh'),
+  insurance(
+    'Insurance',
+    '🛡️',
+    CategoryGroup.finance,
+    'asuransi premi perlindungan',
+  ),
+  subscriptions(
+    'Subscriptions',
+    '🔁',
+    CategoryGroup.finance,
+    'langganan berlangganan rutin recurring membership',
+  ),
+  wallet(
+    'Wallet',
+    '👛',
+    CategoryGroup.finance,
+    'dompet e-wallet ewallet saldo dana gopay ovo',
+  ),
+  budget('Budget', '📊', CategoryGroup.finance, 'anggaran perencanaan chart'),
+  target(
+    'Savings goal',
+    '🎯',
+    CategoryGroup.finance,
+    'target tujuan tabungan goal',
+  ),
+  milestone.browse(
+    'Milestone',
+    '🥇',
+    'pencapaian tonggak target goal',
+    EmojiSection.targets,
+    CategoryGroup.finance,
+  ),
+  goalProgress.browse(
+    'Goal progress',
+    '🚀',
+    'kemajuan progres target tujuan growth',
+    EmojiSection.targets,
+    CategoryGroup.finance,
+  ),
+  pinnedGoal.browse(
+    'Pinned goal',
+    '📌',
+    'target prioritas tujuan simpanan savings',
+    EmojiSection.targets,
+    CategoryGroup.finance,
+  ),
+  exchange(
+    'Currency exchange',
+    '💱',
+    CategoryGroup.finance,
+    'tukar uang kurs valas rupiah valuta money changer',
+  ),
+  sale(
+    'Sales',
+    '🤲',
+    CategoryGroup.finance,
+    'penjualan jual jualan bisnis usaha dagang',
+  ),
+  business(
+    'Business',
+    '🏪',
+    CategoryGroup.finance,
+    'usaha warung toko wirausaha small business',
+  ),
+  giving(
+    'Charity',
+    '❤️',
+    CategoryGroup.finance,
+    'amal donasi sedekah zakat sumbangan donation',
+  ),
+
+  tag(
+    'General',
+    '🏷️',
+    CategoryGroup.other,
+    'umum lain lainnya kategori label misc other',
+  ),
+  education(
+    'Education',
+    '🎓',
+    CategoryGroup.other,
+    'pendidikan sekolah kuliah kursus SPP tuition',
+  ),
+  stationery(
+    'Stationery',
+    '✏️',
+    CategoryGroup.other,
+    'alat tulis pensil ATK school supplies',
+  ),
+  office(
+    'Office supplies',
+    '📎',
+    CategoryGroup.other,
+    'kantor alat kantor ATK',
+  ),
+  celebration(
+    'Celebration',
+    '🎉',
+    CategoryGroup.other,
+    'pesta ulang tahun perayaan party birthday',
+  ),
+  wedding(
+    'Wedding',
+    '💐',
+    CategoryGroup.other,
+    'nikah pernikahan kawin bunga bouquet',
+  ),
+  religious(
+    'Religious',
+    '🕌',
+    CategoryGroup.other,
+    'agama ibadah masjid mosque',
+  ),
+  holiday(
+    'Holiday',
+    '🏮',
+    CategoryGroup.other,
+    'hari raya imlek lebaran natal lantern',
+  ),
+  heart('Care', '💛', CategoryGroup.other, 'peduli cinta love dukungan'),
+  star('Star', '⭐', CategoryGroup.other, 'bintang favorit favorite'),
+  sparkle('Special', '✨', CategoryGroup.other, 'istimewa kilau'),
+  idea('Projects', '🧩', CategoryGroup.other, 'proyek rencana project puzzle'),
+  calendar('Calendar', '📅', CategoryGroup.other, 'kalender jadwal schedule'),
+  note('Note', '📝', CategoryGroup.other, 'catatan memo notes'),
+  emergency(
+    'Emergency',
+    '🚨',
+    CategoryGroup.other,
+    'darurat mendadak tak terduga',
+  ),
+  miscellaneous(
+    'Miscellaneous',
+    '🔖',
+    CategoryGroup.other,
+    'lain-lain lainnya bookmark',
+  ),
+
+  grinning.browse(
+    'Grinning face',
+    '😀',
+    'senyum gembira happy smile',
+    EmojiSection.people,
+  ),
+  beaming.browse(
+    'Beaming smile',
+    '😁',
+    'senyum lebar bahagia grin',
+    EmojiSection.people,
+  ),
+  laughing.browse(
+    'Laughing face',
+    '😆',
+    'ketawa tertawa ngakak laugh',
+    EmojiSection.people,
+  ),
+  joy.browse(
+    'Tears of joy',
+    '😂',
+    'tertawa sampai menangis ngakak laugh',
+    EmojiSection.people,
+  ),
+  rollingLaugh.browse(
+    'Rolling on the floor laughing',
+    '🤣',
+    'tertawa terguling ngakak rofl',
+    EmojiSection.people,
+  ),
+  sweatySmile.browse(
+    'Sweaty smile',
+    '😅',
+    'keringat canggung lega nervous',
+    EmojiSection.people,
+  ),
+  smiling.browse(
+    'Smiling face',
+    '😊',
+    'senyum bahagia malu happy',
+    EmojiSection.people,
+  ),
+  wink.browse('Wink', '😉', 'kedip kedipan mata', EmojiSection.people),
+  upsideDown.browse(
+    'Upside-down face',
+    '🙃',
+    'terbalik iseng playful',
+    EmojiSection.people,
+  ),
+  angel.browse(
+    'Innocent face',
+    '😇',
+    'malaikat polos halo',
+    EmojiSection.people,
+  ),
+  heartEyes.browse(
+    'Heart eyes',
+    '😍',
+    'mata cinta suka jatuh cinta love',
+    EmojiSection.people,
+  ),
+  smilingHearts.browse(
+    'Smiling with hearts',
+    '🥰',
+    'sayang cinta jatuh cinta love',
+    EmojiSection.people,
+  ),
+  kiss.browse('Blowing a kiss', '😘', 'cium ciuman kecup', EmojiSection.people),
+  hug.browse(
+    'Hugging face',
+    '🤗',
+    'peluk pelukan merangkul',
+    EmojiSection.people,
+  ),
+  starEyes.browse(
+    'Star-struck',
+    '🤩',
+    'kagum terpukau mata bintang excited',
+    EmojiSection.people,
+  ),
+  thinking.browse(
+    'Thinking face',
+    '🤔',
+    'berpikir mikir bingung think',
+    EmojiSection.people,
+  ),
+  shushing.browse(
+    'Shushing face',
+    '🤫',
+    'diam rahasia tenang quiet',
+    EmojiSection.people,
+  ),
+  silly.browse(
+    'Silly face',
+    '😜',
+    'iseng lidah bercanda jenaka',
+    EmojiSection.people,
+  ),
+  cool.browse(
+    'Sunglasses face',
+    '😎',
+    'keren santai kacamata hitam',
+    EmojiSection.people,
+  ),
+  nerd.browse(
+    'Nerd face',
+    '🤓',
+    'kutu buku pintar belajar',
+    EmojiSection.people,
+  ),
+  sleeping.browse(
+    'Sleeping face',
+    '😴',
+    'tidur terlelap mimpi',
+    EmojiSection.people,
+  ),
+  sleepy.browse(
+    'Sleepy face',
+    '😪',
+    'ngantuk lelah letih tired',
+    EmojiSection.people,
+  ),
+  yawn.browse(
+    'Yawning face',
+    '🥱',
+    'menguap ngantuk bosan',
+    EmojiSection.people,
+  ),
+  relieved.browse(
+    'Relieved face',
+    '😌',
+    'lega santai tenang calm',
+    EmojiSection.people,
+  ),
+  sad.browse('Sad face', '😔', 'sedih kecewa murung', EmojiSection.people),
+  crying.browse(
+    'Crying face',
+    '😢',
+    'nangis menangis air mata sedih',
+    EmojiSection.people,
+  ),
+  sobbing.browse(
+    'Loudly crying',
+    '😭',
+    'nangis menangis terisak sedih',
+    EmojiSection.people,
+  ),
+  worried.browse(
+    'Worried face',
+    '😟',
+    'khawatir cemas kuatir',
+    EmojiSection.people,
+  ),
+  surprised.browse(
+    'Surprised face',
+    '😮',
+    'kaget heran terkejut shock',
+    EmojiSection.people,
+  ),
+  screaming.browse(
+    'Screaming face',
+    '😱',
+    'teriak takut kaget shock',
+    EmojiSection.people,
+  ),
+  angry.browse('Angry face', '😠', 'marah kesal sebal', EmojiSection.people),
+  sick.browse(
+    'Sick face',
+    '🤒',
+    'sakit demam termometer ill fever',
+    EmojiSection.people,
+  ),
+  sneeze.browse('Sneezing face', '🤧', 'bersin pilek flu', EmojiSection.people),
+  partyFace.browse(
+    'Partying face',
+    '🥳',
+    'pesta perayaan ulang tahun',
+    EmojiSection.people,
+  ),
+  clap.browse(
+    'Clapping hands',
+    '👏',
+    'tepuk tangan apresiasi applause',
+    EmojiSection.people,
+  ),
+  thumbUp.browse(
+    'Thumbs up',
+    '👍',
+    'jempol bagus setuju oke like',
+    EmojiSection.people,
+  ),
+  wave.browse(
+    'Waving hand',
+    '👋',
+    'lambaikan tangan halo hai dadah hello goodbye',
+    EmojiSection.people,
+  ),
+  peace.browse(
+    'Peace sign',
+    '✌️',
+    'damai salam dua jari victory',
+    EmojiSection.people,
+  ),
+  prayer.browse(
+    'Folded hands',
+    '🙏',
+    'doa berdoa terima kasih mohon pray thanks',
+    EmojiSection.people,
+  ),
+
+  puppy.browse('Puppy', '🐕', 'anjing peliharaan dog', EmojiSection.nature),
+  kitten.browse('Kitten', '🐈', 'kucing peliharaan cat', EmojiSection.nature),
+  mouse.browse('Mouse', '🐭', 'tikus rodent', EmojiSection.nature),
+  hamster.browse('Hamster', '🐹', 'hewan peliharaan', EmojiSection.nature),
+  rabbit.browse('Rabbit', '🐰', 'kelinci bunny', EmojiSection.nature),
+  fox.browse('Fox', '🦊', 'rubah', EmojiSection.nature),
+  bear.browse('Bear', '🐻', 'beruang', EmojiSection.nature),
+  panda.browse('Panda', '🐼', 'beruang panda', EmojiSection.nature),
+  koala.browse('Koala', '🐨', 'hewan australia', EmojiSection.nature),
+  tiger.browse('Tiger', '🐯', 'harimau macan', EmojiSection.nature),
+  lion.browse('Lion', '🦁', 'singa', EmojiSection.nature),
+  cow.browse('Cow', '🐮', 'sapi ternak', EmojiSection.nature),
+  pig.browse('Pig', '🐷', 'babi', EmojiSection.nature),
+  frog.browse('Frog', '🐸', 'katak kodok', EmojiSection.nature),
+  monkey.browse('Monkey', '🐵', 'monyet kera', EmojiSection.nature),
+  chick.browse(
+    'Hatching chick',
+    '🐣',
+    'anak ayam telur menetas',
+    EmojiSection.nature,
+  ),
+  bird.browse('Bird', '🐦', 'burung', EmojiSection.nature),
+  duck.browse('Duck', '🦆', 'bebek itik', EmojiSection.nature),
+  owl.browse('Owl', '🦉', 'burung hantu', EmojiSection.nature),
+  penguin.browse('Penguin', '🐧', 'pinguin', EmojiSection.nature),
+  horse.browse('Horse', '🐴', 'kuda', EmojiSection.nature),
+  elephant.browse('Elephant', '🐘', 'gajah', EmojiSection.nature),
+  dolphin.browse('Dolphin', '🐬', 'lumba lumba laut', EmojiSection.nature),
+  whale.browse('Whale', '🐳', 'paus laut', EmojiSection.nature),
+  fish.browse('Fish', '🐟', 'ikan', EmojiSection.nature),
+  turtle.browse('Turtle', '🐢', 'kura kura penyu', EmojiSection.nature),
+  octopus.browse('Octopus', '🐙', 'gurita', EmojiSection.nature),
+  butterfly.browse(
+    'Butterfly',
+    '🦋',
+    'kupu kupu serangga',
+    EmojiSection.nature,
+  ),
+  bee.browse('Bee', '🐝', 'lebah madu serangga', EmojiSection.nature),
+  ladybug.browse(
+    'Ladybug',
+    '🐞',
+    'kepik kumbang serangga',
+    EmojiSection.nature,
+  ),
+  sunflower.browse('Sunflower', '🌻', 'bunga matahari', EmojiSection.nature),
+  rose.browse('Rose', '🌹', 'bunga mawar', EmojiSection.nature),
+  blossom.browse('Blossom', '🌸', 'bunga sakura cherry', EmojiSection.nature),
+  tree.browse('Tree', '🌳', 'pohon kayu hutan', EmojiSection.nature),
+  seedling.browse('Seedling', '🌱', 'bibit tunas tanaman', EmojiSection.nature),
+  leaf.browse('Leaf', '🍃', 'daun angin hijau', EmojiSection.nature),
+  sun.browse('Sun', '☀️', 'matahari cerah panas', EmojiSection.nature),
+  moon.browse('Moon', '🌙', 'bulan malam sabit', EmojiSection.nature),
+  cloud.browse('Cloud', '☁️', 'awan mendung', EmojiSection.nature),
+  rain.browse('Rain', '🌧️', 'hujan gerimis cuaca', EmojiSection.nature),
+  rainbow.browse('Rainbow', '🌈', 'pelangi warna warni', EmojiSection.nature),
+  snowflake.browse('Snowflake', '❄️', 'salju dingin es', EmojiSection.nature),
+  ocean.browse('Ocean wave', '🌊', 'ombak laut gelombang', EmojiSection.nature),
+
+  banana.browse(
+    'Banana',
+    '🍌',
+    'pisang',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  mango.browse(
+    'Mango',
+    '🥭',
+    'mangga',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  watermelon.browse(
+    'Watermelon',
+    '🍉',
+    'semangka',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  strawberry.browse(
+    'Strawberry',
+    '🍓',
+    'stroberi buah',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  avocado.browse(
+    'Avocado',
+    '🥑',
+    'alpukat',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  egg.browse('Egg', '🥚', 'telur', EmojiSection.food, CategoryGroup.everyday),
+  sushi.browse(
+    'Sushi',
+    '🍣',
+    'susi ikan nasi jepang',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  curry.browse(
+    'Curry rice',
+    '🍛',
+    'kari kare nasi',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  salad.browse(
+    'Salad',
+    '🥗',
+    'sayur lalap',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  dumpling.browse(
+    'Dumpling',
+    '🥟',
+    'pangsit dimsum siomay',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  sandwich.browse(
+    'Sandwich',
+    '🥪',
+    'roti lapis',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  fries.browse(
+    'French fries',
+    '🍟',
+    'kentang goreng',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  doughnut.browse(
+    'Doughnut',
+    '🍩',
+    'donat',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  cookie.browse(
+    'Cookie',
+    '🍪',
+    'kukis biskuit kue kering',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  chocolate.browse(
+    'Chocolate',
+    '🍫',
+    'cokelat coklat',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  milk.browse('Milk', '🥛', 'susu', EmojiSection.food, CategoryGroup.everyday),
+  juice.browse(
+    'Juice box',
+    '🧃',
+    'jus sari buah minuman',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+  honey.browse(
+    'Honey',
+    '🍯',
+    'madu',
+    EmojiSection.food,
+    CategoryGroup.everyday,
+  ),
+
+  trainStation.browse(
+    'Station',
+    '🚉',
+    'stasiun kereta terminal',
+    EmojiSection.transport,
+    CategoryGroup.leisure,
+  ),
+  skateboard.browse(
+    'Skateboard',
+    '🛹',
+    'papan luncur skating',
+    EmojiSection.travel,
+    CategoryGroup.leisure,
+  ),
+  trafficLight.browse(
+    'Traffic light',
+    '🚦',
+    'lampu lalu lintas',
+    EmojiSection.transport,
+    CategoryGroup.leisure,
+  ),
+  bridge.browse(
+    'Bridge',
+    '🌉',
+    'jembatan',
+    EmojiSection.travel,
+    CategoryGroup.leisure,
+  ),
+  city.browse(
+    'Cityscape',
+    '🏙️',
+    'kota gedung perkotaan',
+    EmojiSection.travel,
+    CategoryGroup.leisure,
+  ),
+  castle.browse(
+    'Castle',
+    '🏰',
+    'kastil istana',
+    EmojiSection.travel,
+    CategoryGroup.leisure,
+  ),
+  ferrisWheel.browse(
+    'Ferris wheel',
+    '🎡',
+    'bianglala wahana pasar malam',
+    EmojiSection.travel,
+    CategoryGroup.leisure,
+  ),
+  museum.browse(
+    'Museum',
+    '🏛️',
+    'museum sejarah galeri',
+    EmojiSection.travel,
+    CategoryGroup.leisure,
+  ),
+  stadium.browse(
+    'Stadium',
+    '🏟️',
+    'stadion arena',
+    EmojiSection.travel,
+    CategoryGroup.leisure,
+  ),
+  map.browse(
+    'Map',
+    '🗺️',
+    'peta arah navigasi',
+    EmojiSection.travel,
+    CategoryGroup.leisure,
+  ),
+  compass.browse(
+    'Compass',
+    '🧭',
+    'kompas petunjuk arah',
+    EmojiSection.travel,
+    CategoryGroup.leisure,
+  ),
+  world.browse(
+    'Earth',
+    '🌏',
+    'bumi dunia global',
+    EmojiSection.travel,
+    CategoryGroup.leisure,
+  ),
+
+  basketball.browse(
+    'Basketball',
+    '🏀',
+    'bola basket',
+    EmojiSection.activities,
+    CategoryGroup.leisure,
+  ),
+  volleyball.browse(
+    'Volleyball',
+    '🏐',
+    'bola voli volley',
+    EmojiSection.activities,
+    CategoryGroup.leisure,
+  ),
+  tennis.browse(
+    'Tennis',
+    '🎾',
+    'tenis raket',
+    EmojiSection.activities,
+    CategoryGroup.leisure,
+  ),
+  tableTennis.browse(
+    'Table tennis',
+    '🏓',
+    'tenis meja ping pong',
+    EmojiSection.activities,
+    CategoryGroup.leisure,
+  ),
+  bowling.browse(
+    'Bowling',
+    '🎳',
+    'boling',
+    EmojiSection.activities,
+    CategoryGroup.leisure,
+  ),
+  surfing.browse(
+    'Surfing',
+    '🏄',
+    'selancar ombak',
+    EmojiSection.activities,
+    CategoryGroup.leisure,
+  ),
+  medal.browse(
+    'Medal',
+    '🏅',
+    'medali juara lomba',
+    EmojiSection.activities,
+    CategoryGroup.leisure,
+  ),
+  dance.browse(
+    'Dancing',
+    '💃',
+    'menari tari dansa',
+    EmojiSection.entertainment,
+    CategoryGroup.leisure,
+  ),
+  guitar.browse(
+    'Guitar',
+    '🎸',
+    'gitar musik',
+    EmojiSection.entertainment,
+    CategoryGroup.leisure,
+  ),
+  piano.browse(
+    'Piano',
+    '🎹',
+    'piano musik keyboard',
+    EmojiSection.entertainment,
+    CategoryGroup.leisure,
+  ),
+  drums.browse(
+    'Drum',
+    '🥁',
+    'drum perkusi musik',
+    EmojiSection.entertainment,
+    CategoryGroup.leisure,
+  ),
+  theater.browse(
+    'Theater',
+    '🎭',
+    'teater drama pertunjukan',
+    EmojiSection.entertainment,
+    CategoryGroup.leisure,
+  ),
+  chess.browse(
+    'Chess',
+    '♟️',
+    'catur pion',
+    EmojiSection.entertainment,
+    CategoryGroup.leisure,
+  ),
+  dice.browse(
+    'Dice',
+    '🎲',
+    'dadu permainan',
+    EmojiSection.entertainment,
+    CategoryGroup.leisure,
+  ),
+  yarn.browse(
+    'Yarn',
+    '🧶',
+    'benang rajut sulam',
+    EmojiSection.activities,
+    CategoryGroup.leisure,
+  ),
+  balloon.browse(
+    'Balloon',
+    '🎈',
+    'balon pesta',
+    EmojiSection.activities,
+    CategoryGroup.leisure,
+  ),
+
+  backpack.browse('Backpack', '🎒', 'ransel tas sekolah', EmojiSection.objects),
+  umbrella.browse(
+    'Umbrella',
+    '☂️',
+    'payung rintik hujan',
+    EmojiSection.objects,
+  ),
+  watch.browse('Watch', '⌚', 'jam tangan arloji', EmojiSection.objects),
+  alarmClock.browse(
+    'Alarm clock',
+    '⏰',
+    'alarm jam weker',
+    EmojiSection.objects,
+  ),
+  key.browse('Key', '🔑', 'kunci', EmojiSection.objects),
+  lock.browse('Lock', '🔒', 'gembok terkunci kunci', EmojiSection.objects),
+  battery.browse('Battery', '🔋', 'baterai daya', EmojiSection.objects),
+  plug.browse('Plug', '🔌', 'colokan listrik steker', EmojiSection.objects),
+  flashlight.browse('Flashlight', '🔦', 'senter lampu', EmojiSection.objects),
+  envelope.browse('Envelope', '✉️', 'amplop surat email', EmojiSection.objects),
+  hammer.browse('Hammer', '🔨', 'palu alat', EmojiSection.objects),
+  scissors.browse('Scissors', '✂️', 'gunting', EmojiSection.objects),
+  toothbrush.browse('Toothbrush', '🪥', 'sikat gigi', EmojiSection.objects),
+  soap.browse('Soap', '🧼', 'sabun mandi cuci', EmojiSection.objects),
+  mirror.browse('Mirror', '🪞', 'cermin kaca', EmojiSection.objects),
+  bed.browse('Bed', '🛏️', 'kasur ranjang tidur', EmojiSection.objects),
+  door.browse('Door', '🚪', 'pintu', EmojiSection.objects),
+
+  checkMark.browse(
+    'Check mark',
+    '✅',
+    'centang cek selesai benar',
+    EmojiSection.symbols,
+  ),
+  crossMark.browse(
+    'Cross mark',
+    '❌',
+    'silang salah batal',
+    EmojiSection.symbols,
+  ),
+  questionMark.browse(
+    'Question mark',
+    '❓',
+    'tanda tanya',
+    EmojiSection.symbols,
+  ),
+  exclamationMark.browse(
+    'Exclamation mark',
+    '❗',
+    'tanda seru perhatian',
+    EmojiSection.symbols,
+  ),
+  warning.browse(
+    'Warning',
+    '⚠️',
+    'peringatan hati hati waspada',
+    EmojiSection.symbols,
+  ),
+  recycle.browse('Recycling', '♻️', 'daur ulang', EmojiSection.symbols),
+  peaceSymbol.browse(
+    'Peace symbol',
+    '☮️',
+    'damai perdamaian',
+    EmojiSection.symbols,
+  ),
+  blueHeart.browse('Blue heart', '💙', 'hati biru cinta', EmojiSection.symbols),
+  greenHeart.browse(
+    'Green heart',
+    '💚',
+    'hati hijau cinta',
+    EmojiSection.symbols,
+  ),
+  purpleHeart.browse(
+    'Purple heart',
+    '💜',
+    'hati ungu cinta',
+    EmojiSection.symbols,
+  ),
+  brokenHeart.browse(
+    'Broken heart',
+    '💔',
+    'patah hati sedih',
+    EmojiSection.symbols,
+  ),
+  musicNotes.browse(
+    'Musical notes',
+    '🎶',
+    'nada musik lagu',
+    EmojiSection.symbols,
+  ),
+  hundred.browse(
+    'Hundred points',
+    '💯',
+    'seratus nilai poin sempurna',
+    EmojiSection.symbols,
+  ),
+  hashtag.browse('Hashtag', '#️⃣', 'tagar pagar', EmojiSection.symbols),
+  diamond.browse('Diamond', '🔷', 'wajik berlian bentuk', EmojiSection.symbols),
+
+  indonesiaFlag.browse(
+    'Indonesia',
+    '🇮🇩',
+    'bendera merah putih indonesia',
+    EmojiSection.flags,
+  ),
+  malaysiaFlag.browse(
+    'Malaysia',
+    '🇲🇾',
+    'bendera malaysia',
+    EmojiSection.flags,
+  ),
+  singaporeFlag.browse(
+    'Singapore',
+    '🇸🇬',
+    'bendera singapura',
+    EmojiSection.flags,
+  ),
+  thailandFlag.browse(
+    'Thailand',
+    '🇹🇭',
+    'bendera thailand',
+    EmojiSection.flags,
+  ),
+  philippinesFlag.browse(
+    'Philippines',
+    '🇵🇭',
+    'bendera filipina',
+    EmojiSection.flags,
+  ),
+  vietnamFlag.browse('Vietnam', '🇻🇳', 'bendera vietnam', EmojiSection.flags),
+  japanFlag.browse('Japan', '🇯🇵', 'bendera jepang', EmojiSection.flags),
+  koreaFlag.browse(
+    'South Korea',
+    '🇰🇷',
+    'bendera korea selatan',
+    EmojiSection.flags,
+  ),
+  australiaFlag.browse(
+    'Australia',
+    '🇦🇺',
+    'bendera australia',
+    EmojiSection.flags,
+  ),
+  usFlag.browse(
+    'United States',
+    '🇺🇸',
+    'bendera amerika serikat usa',
+    EmojiSection.flags,
+  ),
+  ukFlag.browse(
+    'United Kingdom',
+    '🇬🇧',
+    'bendera inggris britania uk',
+    EmojiSection.flags,
+  ),
+  whiteFlag.browse(
+    'White flag',
+    '🏳️',
+    'bendera putih menyerah',
+    EmojiSection.flags,
+  ),
+  finishFlag.browse(
+    'Checkered flag',
+    '🏁',
+    'bendera finis balapan finish',
+    EmojiSection.flags,
+  );
+
+  const CategoryGlyph(this.label, this.emoji, this.group, this.keywords)
+    : _section = null;
+
+  const CategoryGlyph.browse(
+    this.label,
+    this.emoji,
+    this.keywords,
+    this._section, [
+    this.group = CategoryGroup.other,
+  ]);
+
+  final String label;
+  final String emoji;
+  final CategoryGroup group;
+  final String keywords;
+  final EmojiSection? _section;
+
+  EmojiSection get section =>
+      _section ??
+      switch (this) {
+        pets || cat || dog || garden || petFood => EmojiSection.nature,
+        transport ||
+        publicTransport ||
+        motorcycle ||
+        scooter ||
+        bus ||
+        taxi ||
+        bicycle ||
+        fuel ||
+        toll ||
+        parking ||
+        carWash ||
+        delivery => EmojiSection.transport,
+        travel ||
+        hotel ||
+        luggage ||
+        camping ||
+        beach ||
+        mountains ||
+        boat ||
+        housing ||
+        apartment ||
+        hospital ||
+        religious => EmojiSection.travel,
+        entertainment ||
+        games ||
+        music ||
+        concert ||
+        events ||
+        books ||
+        photography ||
+        art => EmojiSection.entertainment,
+        debt || repayment => EmojiSection.debt,
+        target => EmojiSection.targets,
+        star || sparkle || heart || giving || tag => EmojiSection.symbols,
+        mobile => EmojiSection.objects,
+        _ => switch (group) {
+          CategoryGroup.everyday => EmojiSection.food,
+          CategoryGroup.shopping => EmojiSection.shopping,
+          CategoryGroup.leisure ||
+          CategoryGroup.health => EmojiSection.activities,
+          CategoryGroup.finance => EmojiSection.finance,
+          _ => EmojiSection.objects,
+        },
+      };
+
+  String get assetKey => 'emoji:$name';
+
+  static final _wordBreaks = RegExp(r'[\s&/_-]+');
+
+  bool matches(String query) {
+    final terms = query.trim().toLowerCase().split(_wordBreaks);
+    final words = '$label ${tr(label)} $keywords $emoji'.toLowerCase().split(
+      _wordBreaks,
+    );
+    return terms.every((term) => words.any((word) => word.startsWith(term)));
+  }
+
+  static CategoryGlyph resolve(String? value) {
+    return values.firstWhere(
+      (glyph) => glyph.assetKey == value || 'phosphor:${glyph.name}' == value,
+      orElse: () => tag,
+    );
+  }
+}
