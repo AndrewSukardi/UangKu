@@ -1,0 +1,2 @@
+// The part of the iOS OAuth client ID before .apps.googleusercontent.com
+GOOGLE_IOS_CLIENT_PREFIX = unconfigured
