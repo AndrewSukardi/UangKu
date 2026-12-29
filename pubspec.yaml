@@ -82,6 +82,8 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  shaders:
+    - shaders/navigation_glass.frag
   assets:
     - assets/avatars/animals/
     - assets/avatars/people/

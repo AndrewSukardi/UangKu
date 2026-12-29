@@ -15,16 +15,19 @@ import 'package:UangKu/core/app_motion.dart';
 import 'package:UangKu/core/database/app_database.dart';
 import 'support/wallet_fixture.dart';
 import 'package:UangKu/core/providers/app_preferences.dart';
+import 'package:UangKu/core/providers/profile_providers.dart';
 import 'package:UangKu/core/providers/database_providers.dart';
 import 'package:UangKu/main.dart';
 import 'package:UangKu/features/page/transaction.dart';
 import 'package:UangKu/features/settings/notifications_page.dart';
+import 'package:UangKu/features/sheet/action_sheet.dart';
 import 'package:UangKu/features/target/target_page.dart';
 import 'package:UangKu/features/wallet/wallet_carousel_page.dart';
 import 'package:UangKu/router.dart' show router;
 import 'package:UangKu/theme/app_dimensions.dart';
 import 'package:UangKu/theme/app_surface.dart';
 import 'package:UangKu/theme/app_theme.dart';
+import 'package:UangKu/theme/glass.dart';
 import 'package:UangKu/widgets/app_field.dart';
 import 'package:UangKu/widgets/category_icon.dart';
 import 'package:UangKu/widgets/category_picker_field.dart';
@@ -64,6 +67,8 @@ void main() {
     final preferences = _MemoryPreferences();
     await preferences.setString(defaultCurrencyKey, 'USD');
     await preferences.setString('startup_animation', 'false');
+    await preferences.setString(appThemeModeKey, 'glassLight');
+    await preferences.setString(navigationVisibilityKey, 'fullWidth');
     final overrides = [
       appDatabaseProvider.overrideWith(
         (ref) => throw StateError('SQLite opened'),
@@ -76,6 +81,16 @@ void main() {
     await settings.load();
     expect(first.read(settingProvider(defaultCurrencyKey)), 'USD');
     expect(first.read(settingProvider('startup_animation')), isNull);
+    expect(first.read(appAppearanceProvider), AppAppearance.light);
+    expect(
+      first.read(navigationVisibilityProvider),
+      NavigationVisibility.alwaysVisible,
+    );
+    await settings.set(navigationVisibilityKey, 'floatingDock');
+    expect(
+      first.read(navigationVisibilityProvider),
+      NavigationVisibility.hideOnScroll,
+    );
     await settings.set(appThemeModeKey, 'dark');
     await settings.set(profileNameKey, 'Ayu');
 
@@ -150,6 +165,74 @@ void main() {
         await tester.pumpAndSettle();
         expect(tapped, 3);
       }
+    },
+  );
+
+  testWidgets(
+    'separate Add stays outside four tabs and hides for wallet search',
+    (tester) async {
+      final collapse = AnimationController(vsync: tester);
+      addTearDown(collapse.dispose);
+      var adds = 0;
+      int? tapped;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Center(
+            child: SizedBox(
+              width: 280,
+              child: MainNavigationBar(
+                layout: NavigationLayout.separate,
+                collapse: collapse,
+                selectedIndex: 2,
+                onSelected: (index) => tapped = index,
+                onAdd: () => adds++,
+              ),
+            ),
+          ),
+        ),
+      );
+      final bar = _navigationSurface.first;
+      final add = find.bySemanticsLabel('Add transaction');
+      expect(
+        tester.getTopLeft(add).dx,
+        greaterThan(tester.getTopRight(bar).dx),
+      );
+      expect(tester.getCenter(add).dy, tester.getCenter(bar).dy);
+      for (final (index, label) in [
+        'Overview',
+        'Wallet',
+        'Analytics',
+        'More',
+      ].indexed) {
+        final tab = find.bySemanticsLabel(label);
+        expect(
+          tester.getSize(tab).shortestSide,
+          greaterThanOrEqualTo(AppDimensions.touchTarget),
+        );
+        await tester.tap(tab);
+        await tester.pumpAndSettle();
+        expect(tapped, index);
+      }
+      await tester.longPress(add);
+      await tester.pumpAndSettle();
+      expect(adds, 0);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(adds, 1);
+      collapse.value = .8;
+      await tester.pump();
+      expect(
+        tester.getCenter(bar).dx,
+        tester.getCenter(find.byType(MainNavigationBar)).dx,
+      );
+      expect(find.byIcon(PhosphorIconsBold.plus).hitTestable(), findsNothing);
+      collapse.value = 1;
+      await tester.pump();
+      expect(find.byIcon(PhosphorIconsBold.plus), findsNothing);
+      collapse.value = 0;
+      await tester.pumpAndSettle();
+      expect(add.hitTestable(), findsOneWidget);
     },
   );
 
@@ -335,6 +418,10 @@ void main() {
     final keypad = find.byType(NumberPad);
 
     await tester.longPress(find.byIcon(PhosphorIconsBold.plus));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(TransactionPage), findsNothing);
+    QuickAddSheet.show(tester.element(find.byType(FloatingBottomBar)));
     await tester.pumpAndSettle();
     final quickAdd = find.byType(BottomSheet);
     expect(
@@ -1325,7 +1412,7 @@ void main() {
         appName: 'UangKu',
         packageName: 'test.uangku',
         version: '1.2.3',
-        buildNumber: '4',
+        buildNumber: '2004', // ARM64 split, build 4.
         buildSignature: '',
       );
       final db = AppDatabase(NativeDatabase.memory());
@@ -1356,6 +1443,7 @@ void main() {
               ),
             ],
           ),
+          pendingNotificationsProvider.overrideWith((_) async => const []),
         ],
       );
       final container = makeContainer();
@@ -1395,6 +1483,25 @@ void main() {
             widget.properties.button == true &&
             widget.properties.label == label,
       );
+      Future<void> checkDockScrolling({required bool hides}) async {
+        tester.view.physicalSize = const Size(360, 520);
+        await tester.pumpAndSettle();
+        final dock = nav('More').hitTestable();
+        expect(dock, findsOneWidget);
+        final bounds = tester.getRect(_navigationSurface.first);
+        expect(bounds.width, lessThan(360));
+        expect(bounds.bottom, lessThan(520));
+        await tester.dragFrom(const Offset(180, 380), const Offset(0, -160));
+        await tester.pumpAndSettle();
+        expect(dock, hides ? findsNothing : findsOneWidget);
+        await tester.dragFrom(const Offset(180, 130), const Offset(0, 280));
+        await tester.pumpAndSettle();
+        expect(dock, findsOneWidget);
+        tester.view.physicalSize = const Size(360, 740);
+        await tester.pumpAndSettle();
+      }
+
+      await checkDockScrolling(hides: true);
       await tester.tap(nav('More'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('App settings'));
@@ -1402,6 +1509,41 @@ void main() {
       await tester.tap(find.text('App settings'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(AppBar, 'Settings'), findsOneWidget);
+      expect(
+        container.read(navigationLayoutProvider),
+        NavigationLayout.centered,
+      );
+      expect(
+        container.read(navigationVisibilityProvider),
+        NavigationVisibility.hideOnScroll,
+      );
+      await tester.tap(find.text('Navigation bar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Full width'), findsNothing);
+      expect(find.text('Floating dock'), findsNothing);
+      expect(find.byIcon(PhosphorIconsFill.checkCircle), findsNothing);
+      await tester.tap(find.text('Always visible'));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(navigationVisibilityProvider),
+        NavigationVisibility.alwaysVisible,
+      );
+      await tester.tap(find.text('Add button'));
+      await tester.pumpAndSettle();
+      Finder inSheet(Finder matching) =>
+          find.descendant(of: find.byType(BottomSheet), matching: matching);
+      expect(inSheet(find.byType(MainNavigationBar)), findsNothing);
+      expect(
+        inSheet(find.byIcon(PhosphorIconsRegular.plusCircle)),
+        findsNothing,
+      );
+      expect(inSheet(find.text('FAB in center')), findsOneWidget);
+      await tester.tap(inSheet(find.text('FAB on right')));
+      await tester.pumpAndSettle();
+      expect(
+        container.read(navigationLayoutProvider),
+        NavigationLayout.separate,
+      );
       expect(find.text('24-hour'), findsOneWidget);
       await tester.tap(find.text('Time format'));
       await tester.pumpAndSettle();
@@ -1429,11 +1571,24 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('Ayu'), findsOneWidget);
 
-      await tester.tap(find.text('Theme'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Dark'));
-      await tester.pumpAndSettle();
-      expect(nativeThemes, ['system', 'dark']);
+      for (final (label, value, style) in [
+        ('Light', 'light', null),
+        ('Glass Dark', 'glassDark', GlassStyle.dark),
+        ('Dark', 'dark', null),
+      ]) {
+        await tester.tap(find.text('Theme'));
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsOneWidget);
+        expect(find.text('Glass Light'), findsNothing);
+        expect(find.byIcon(PhosphorIconsFill.checkCircle), findsNothing);
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(preferences.values[appThemeModeKey], value);
+        expect(find.text(label), findsOneWidget);
+        final theme = Theme.of(tester.element(find.byType(AppBar)));
+        expect(theme.extension<GlassStyle>(), style);
+      }
+      expect(nativeThemes, ['system', 'light', 'dark']);
       expect(
         Theme.of(tester.element(find.byType(AppBar))).brightness,
         Brightness.dark,
@@ -1482,13 +1637,49 @@ void main() {
       expect(preferences.values[profileNameKey], 'Ayu');
       expect(preferences.values[appThemeModeKey], 'dark');
       expect(preferences.values[profileAvatarKey], 'silverHair');
+      final limit = find.text('Max photos per transaction');
+      expect(container.read(transactionPhotoLimitProvider), 5);
+      await tester.ensureVisible(limit);
+      await tester.pumpAndSettle();
+      await tester.tap(limit);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: find.byType(BottomSheet), matching: find.text('3')),
+      );
+      await tester.pumpAndSettle();
+      expect(container.read(transactionPhotoLimitProvider), 3);
+      expect(preferences.values[transactionPhotoLimitKey], '3');
       await tester.drag(find.byType(ListView), const Offset(0, -400));
       await tester.pumpAndSettle();
-      expect(find.text('1.2.3 (4)').hitTestable(), findsOneWidget);
+      final version = find.text('Version 1.2.3 build 4');
+      expect(version.hitTestable(), findsOneWidget);
+      expect(tester.widget<Text>(version).textAlign, TextAlign.center);
+      expect(find.text('About'), findsNothing);
+      expect(find.text('App version'), findsNothing);
+      expect(
+        find.ancestor(of: version, matching: find.byType(ListTile)),
+        findsNothing,
+      );
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
+      final addAction = nav('Add transaction');
+      expect(
+        tester.getTopLeft(addAction).dx,
+        greaterThan(tester.getTopRight(nav('More')).dx),
+      );
+      await tester.longPress(addAction);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(TransactionPage), findsNothing);
+      await tester.tap(addAction);
+      await tester.pumpAndSettle();
+      expect(find.byType(TransactionPage), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Semantics>(nav('More')).properties.selected, isTrue);
       await tester.tap(nav('Overview'));
       await tester.pumpAndSettle();
+      await checkDockScrolling(hides: false);
       expect(greeting, findsOneWidget);
       expect(find.text('Ayu'), findsOneWidget);
       expect(
@@ -1511,6 +1702,15 @@ void main() {
       addTearDown(restarted.dispose);
       await restarted.read(appPreferencesProvider.notifier).load();
       expect(restarted.read(timeFormatProvider), AppTimeFormat.hour12);
+      expect(restarted.read(transactionPhotoLimitProvider), 3);
+      expect(
+        restarted.read(navigationVisibilityProvider),
+        NavigationVisibility.alwaysVisible,
+      );
+      expect(
+        restarted.read(navigationLayoutProvider),
+        NavigationLayout.separate,
+      );
       await tester.pumpWidget(
         UncontrolledProviderScope(container: restarted, child: const MyApp()),
       );
@@ -1898,7 +2098,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.longPress(find.byIcon(PhosphorIconsBold.plus));
+      QuickAddSheet.show(tester.element(find.byType(FloatingBottomBar)));
       await tester.pumpAndSettle();
       expect(find.text('Add Category'), findsOneWidget);
       expect(find.text('Set New Budget'), findsOneWidget);

@@ -1,10 +1,7 @@
-import 'package:UangKu/l10n/app_language.dart';
-import 'package:UangKu/theme/theme_extensions.dart';
+import 'package:UangKu/core/providers/app_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter/services.dart';
 
 import 'features/home/home_page.dart';
 import 'features/onboarding/onboarding_page.dart';
@@ -12,11 +9,10 @@ import 'features/onboarding/setup_progress.dart';
 import 'features/wallet/wallet_page.dart';
 import 'features/chart/chart_page.dart';
 import 'features/more/more_page.dart';
-import 'features/sheet/action_sheet.dart';
 import 'package:UangKu/widgets/floating_bottom_bar.dart';
-import 'package:UangKu/widgets/pressable.dart';
 import 'package:UangKu/features/page/transaction.dart';
 import 'package:UangKu/core/app_motion.dart';
+import 'package:UangKu/theme/glass.dart';
 
 StatefulShellBranch addBraches(String path, Widget page) {
   return StatefulShellBranch(
@@ -24,7 +20,7 @@ StatefulShellBranch addBraches(String path, Widget page) {
       GoRoute(
         path: path,
         builder: (context, state) {
-          return OnboardingGate(child: page);
+          return PageBackdrop(child: OnboardingGate(child: page));
         },
       ),
     ],
@@ -56,19 +52,18 @@ final router = GoRouter(
   ],
 );
 
-class MainPageShell extends StatefulWidget {
+class MainPageShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
   const MainPageShell({super.key, required this.navigationShell});
 
   @override
-  State<MainPageShell> createState() => _MainPageShellState();
+  ConsumerState<MainPageShell> createState() => _MainPageShellState();
 }
 
-class _MainPageShellState extends State<MainPageShell> {
+class _MainPageShellState extends ConsumerState<MainPageShell> {
   bool _navVisible = true;
   Animation<double> _walletChooser = kAlwaysDismissedAnimation;
   bool get _onWalletTab => widget.navigationShell.currentIndex == 1;
-  bool get _onMoreTab => widget.navigationShell.currentIndex == 3;
 
   void _onTap(int index) {
     widget.navigationShell.goBranch(
@@ -88,7 +83,7 @@ class _MainPageShellState extends State<MainPageShell> {
   }
 
   bool _onScroll(ScrollNotification n) {
-    if (_onWalletTab || _onMoreTab) return false;
+    if (_onWalletTab && !_walletChooser.isDismissed) return false;
     if (n.metrics.axis != Axis.vertical) return false;
     if (n is! ScrollUpdateNotification) return false;
 
@@ -117,9 +112,16 @@ class _MainPageShellState extends State<MainPageShell> {
   @override
   Widget build(BuildContext context) {
     final duration = AppMotion.transitionFor(context);
-    final navVisible = _onWalletTab
-        ? MediaQuery.viewInsetsOf(context).bottom == 0
-        : _navVisible;
+    ref.listen(navigationVisibilityProvider, (_, _) {
+      // Start each visibility mode with the dock in view.
+      _navVisible = true;
+    });
+    final hideOnScroll =
+        ref.watch(navigationVisibilityProvider) ==
+        NavigationVisibility.hideOnScroll;
+    final navVisible =
+        (!hideOnScroll || _navVisible) &&
+        (!_onWalletTab || MediaQuery.viewInsetsOf(context).bottom == 0);
     return Scaffold(
       body: Stack(
         fit: StackFit.expand,
@@ -127,12 +129,15 @@ class _MainPageShellState extends State<MainPageShell> {
           NotificationListener<WalletChooserNotification>(
             onNotification: (notification) {
               if (_onWalletTab) {
-                setState(() => _walletChooser = notification.progress);
+                setState(() {
+                  _walletChooser = notification.progress;
+                  _navVisible = true;
+                });
               }
               return true;
             },
             child: NotificationListener<ScrollNotification>(
-              onNotification: _onScroll,
+              onNotification: hideOnScroll ? _onScroll : null,
               child: widget.navigationShell,
             ),
           ),
@@ -150,76 +155,20 @@ class _MainPageShellState extends State<MainPageShell> {
                   opacity: navVisible ? 1 : 0,
                   duration: duration,
                   curve: Curves.easeInOut,
-                  child: _buildBottomBar(context),
+                  child: MainNavigationBar(
+                    layout: ref.watch(navigationLayoutProvider),
+                    collapse: _onWalletTab
+                        ? _walletChooser
+                        : kAlwaysDismissedAnimation,
+                    selectedIndex: widget.navigationShell.currentIndex,
+                    onSelected: _onTap,
+                    onAdd: () => TransactionPage.open(context),
+                  ),
                 ),
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildBottomBar(BuildContext context) {
-    return FloatingBottomBar(
-      collapse: _onWalletTab ? _walletChooser : kAlwaysDismissedAnimation,
-      selectedIndex: widget.navigationShell.currentIndex,
-      onSelected: _onTap,
-      destinations: [
-        (
-          label: context.tr('Overview'),
-          icon: PhosphorIconsRegular.house,
-          selectedIcon: PhosphorIconsFill.house,
-        ),
-        (
-          label: context.tr('Wallet'),
-          icon: PhosphorIconsRegular.creditCard,
-          selectedIcon: PhosphorIconsBold.creditCard,
-        ),
-        (
-          label: context.tr('Analytics'),
-          icon: PhosphorIconsRegular.chartPieSlice,
-          selectedIcon: PhosphorIconsFill.chartPieSlice,
-        ),
-        (
-          label: context.tr('More'),
-          icon: PhosphorIconsRegular.circlesFour,
-          selectedIcon: PhosphorIconsFill.circlesFour,
-        ),
-      ],
-      action: _buildAddAction(context),
-    );
-  }
-
-  Widget _buildAddAction(BuildContext context) {
-    return Semantics(
-      label: context.tr('Add transaction'),
-      button: true,
-      child: Pressable(
-        pressedScale: 0.9,
-        onTap: () => TransactionPage.open(context),
-        onLongPress: () {
-          HapticFeedback.mediumImpact();
-          QuickAddSheet.show(context);
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: FloatingBottomBar.verticalInset,
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.colors.primary,
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Icon(
-                PhosphorIconsBold.plus,
-                size: AppDimensions.space16,
-                color: context.colors.onPrimary,
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
