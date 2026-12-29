@@ -36,6 +36,15 @@ class MainHeader extends ConsumerWidget implements PreferredSizeWidget {
       rootNavigator: true,
     ).push(AppRoute.slideUp<void>(page));
 
+    final glass = context.glass;
+    final headerActions = [
+      ...actions,
+      IconButton(
+        tooltip: context.tr('Notifications'),
+        onPressed: () => open(const NotificationsPage()),
+        icon: const Icon(PhosphorIconsRegular.bell),
+      ),
+    ];
     return AppBar(
       automaticallyImplyLeading: false,
       centerTitle: false,
@@ -59,14 +68,21 @@ class MainHeader extends ConsumerWidget implements PreferredSizeWidget {
       actionsPadding: const EdgeInsetsDirectional.only(
         end: AppDimensions.space8,
       ),
-      actions: [
-        ...actions,
-        IconButton(
-          tooltip: context.tr('Notifications'),
-          onPressed: () => open(const NotificationsPage()),
-          icon: const Icon(PhosphorIconsRegular.bell),
-        ),
-      ],
+      actions: glass == null
+          ? headerActions
+          : [
+              for (final action in headerActions)
+                IconButtonTheme(
+                  data: IconButtonThemeData(
+                    style: context.theme.iconButtonTheme.style?.copyWith(
+                      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+                      foregroundBuilder: (_, _, icon) =>
+                          glass.toolbarIcon(icon ?? const SizedBox.shrink()),
+                    ),
+                  ),
+                  child: action,
+                ),
+            ],
     );
   }
 }

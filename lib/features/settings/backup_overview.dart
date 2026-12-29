@@ -430,7 +430,7 @@ class _BackupPasswordFieldState extends State<BackupPasswordField> {
     onChanged: widget.onChanged,
     decoration: InputDecoration(
       filled: true,
-      fillColor: context.colors.surface,
+      fillColor: context.controlColor,
       isDense: true,
       errorMaxLines: 3,
       hintText: context.tr(

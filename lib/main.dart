@@ -146,6 +146,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
         (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ||
         (MediaQuery.maybeAccessibleNavigationOf(context) ?? false);
     final timeFormat = ref.watch(timeFormatProvider);
+    final appearance = ref.watch(appAppearanceProvider);
     return MaterialApp.router(
       locale: ref.watch(appLanguageProvider).locale,
       supportedLocales: AppLanguage.supportedLocales,
@@ -159,8 +160,10 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       routerConfig: router,
       theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ref.watch(appThemeModeProvider),
+      darkTheme: appearance.isGlass ? AppTheme.glassDark : AppTheme.dark,
+      highContrastTheme: AppTheme.light,
+      highContrastDarkTheme: AppTheme.dark,
+      themeMode: appearance.mode,
       themeAnimationDuration: reduceMotion
           ? Duration.zero
           : AppMotion.transition,

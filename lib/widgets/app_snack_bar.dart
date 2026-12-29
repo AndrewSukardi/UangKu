@@ -117,8 +117,15 @@ class _InlineSnackBar extends StatelessWidget {
       container: true,
       liveRegion: true,
       child: Material(
-        color: colors.container,
-        borderRadius: BorderRadius.circular(AppDimensions.space16),
+        color: context.glass == null
+            ? colors.container
+            : colors.container.withAlpha(225),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimensions.space16),
+          side: context.glass == null
+              ? BorderSide.none
+              : BorderSide(color: colors.foreground.withAlpha(104)),
+        ),
         child: Row(
           children: [
             const SizedBox(width: AppDimensions.space16),

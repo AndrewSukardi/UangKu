@@ -286,8 +286,11 @@ class _BackupModal extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Dialog(
     insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-    backgroundColor: context.colors.surface,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    backgroundColor: context.glass?.overlay ?? context.colors.surface,
+    shape: RoundedRectangleBorder(
+      side: context.glass?.edge ?? BorderSide.none,
+      borderRadius: BorderRadius.circular(24),
+    ),
     child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 8),
       child: SizedBox(

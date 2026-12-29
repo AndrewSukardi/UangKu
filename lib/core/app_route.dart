@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:UangKu/theme/glass.dart';
 
 import 'app_motion.dart';
 
@@ -13,7 +14,7 @@ abstract final class AppRoute {
     fullscreenDialog: true,
     transitionDuration: AppMotion.transition,
     reverseTransitionDuration: AppMotion.fast,
-    pageBuilder: (_, _, _) => page,
+    pageBuilder: (_, _, _) => PageBackdrop(child: page),
     transitionsBuilder: (context, anim, _, child) =>
         MediaQuery.disableAnimationsOf(context)
         ? child

@@ -270,7 +270,7 @@ class _QuickActions extends StatelessWidget {
           backgroundColor: primary
               ? colors.primary
               : transfer
-              ? colors.surface
+              ? context.controlColor
               : colors.primaryContainer,
           foregroundColor: primary
               ? colors.onPrimary

@@ -22,12 +22,16 @@ class FilteredListScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     return Scaffold(
-      backgroundColor: colors.primaryContainer,
+      backgroundColor: context.glass == null
+          ? colors.primaryContainer
+          : Colors.transparent,
       appBar: AppBar(
         title: Text(title),
         titleTextStyle: context.pageTitleStyle,
         centerTitle: true,
-        backgroundColor: colors.primaryContainer,
+        backgroundColor: context.glass == null
+            ? colors.primaryContainer
+            : Colors.transparent,
         foregroundColor: colors.onPrimaryContainer,
         scrolledUnderElevation: 0,
         leading: const BackButton(),

@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
@@ -6,10 +9,13 @@ import 'package:UangKu/theme/app_colors.dart';
 import 'package:UangKu/theme/app_dimensions.dart';
 import 'package:UangKu/theme/app_surface.dart';
 import 'package:UangKu/theme/app_theme.dart';
+import 'package:UangKu/theme/glass.dart';
 import 'package:UangKu/widgets/app_field.dart';
 import 'package:UangKu/widgets/choice_tile.dart';
 import 'package:UangKu/widgets/filter_pill.dart';
 import 'package:UangKu/widgets/form_field_surface.dart';
+import 'package:UangKu/widgets/picker_choice_row.dart';
+import 'package:UangKu/widgets/section_heading.dart';
 import 'package:UangKu/widgets/wallet_card.dart';
 
 double _contrast(Color foreground, Color background) {
@@ -19,6 +25,206 @@ double _contrast(Color foreground, Color background) {
 }
 
 void main() {
+  test('glass captions stay readable across the page and panel gradients', () {
+    final theme = AppTheme.glassDark;
+    final glass = theme.extension<GlassStyle>()!;
+    final colors = theme.colorScheme;
+    expect(colors.primary, AppColors.brandPrimary);
+    for (final base in [...glass.backdrop.colors, glass.glow]) {
+      for (final tint in [Colors.transparent, ...glass.panel.colors]) {
+        final background = Color.alphaBlend(tint, base);
+        for (final ink in [colors.onSurface, colors.onSurfaceVariant]) {
+          expect(_contrast(ink, background), greaterThanOrEqualTo(4.5));
+        }
+      }
+    }
+  });
+
+  test('glass controls keep readable text across the backdrop', () {
+    final theme = AppTheme.glassDark;
+    final glass = theme.extension<GlassStyle>()!;
+    final colors = theme.colorScheme;
+    for (final base in [...glass.backdrop.colors, glass.glow]) {
+      for (final (fill, ink) in [
+        (glass.control, colors.onSurface),
+        (glass.inset, colors.onSurfaceVariant),
+        (colors.primaryContainer, colors.onPrimaryContainer),
+      ]) {
+        for (final highlight in GlassStyle.sheen.colors) {
+          final background = Color.alphaBlend(
+            highlight,
+            Color.alphaBlend(fill, base),
+          );
+          expect(_contrast(ink, background), greaterThanOrEqualTo(4.5));
+        }
+      }
+    }
+  });
+
+  testWidgets(
+    'See breakdown clips the lens to its pill and keeps nearby content sharp',
+    (tester) async {
+      final key = GlobalKey();
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.glassDark,
+          home: Scaffold(
+            body: RepaintBoundary(
+              key: key,
+              child: ColoredBox(
+                color: Colors.black,
+                child: Stack(
+                  children: [
+                    const Positioned(
+                      left: 10,
+                      top: 0,
+                      bottom: 0,
+                      width: 1,
+                      child: ColoredBox(color: Colors.white),
+                    ),
+                    Center(
+                      child: SectionAction(
+                        label: 'See breakdown',
+                        onPressed: () => taps++,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(GlassLens), findsOneWidget);
+      final material = tester.widget<Material>(
+        find.descendant(
+          of: find.byType(SectionAction),
+          matching: find.byType(Material),
+        ),
+      );
+      expect(material.color!.a, lessThan(1));
+      // Even a small amount of blur outside the action fades a one-pixel line.
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final luminance = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final bytes = await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          );
+          return bytes!.getUint8((image.width * (image.height ~/ 2) + 10) * 4);
+        } finally {
+          image.dispose();
+        }
+      });
+      expect(luminance, 255);
+      await tester.tap(find.text('See breakdown'));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+    },
+  );
+
+  testWidgets(
+    'glass highlights filters, fields and choices without filtering each row',
+    (tester) async {
+      for (final theme in [AppTheme.glassDark, AppTheme.dark, AppTheme.light]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: Column(
+                children: [
+                  FilterPill(label: 'All', selected: true, onPressed: () {}),
+                  const FormFieldSurface(child: Text('Amount')),
+                  PickerChoiceRow(
+                    title: const Text('Cash'),
+                    selected: true,
+                    onTap: () {},
+                  ),
+                  FilledButton(onPressed: () {}, child: const Text('Save')),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final glass = theme == AppTheme.glassDark;
+        expect(find.byType(GlassFinish), findsNWidgets(glass ? 4 : 0));
+        expect(find.byType(BackdropFilter), findsNWidgets(glass ? 1 : 0));
+        expect(find.byIcon(PhosphorIconsFill.checkCircle), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets('glass blurs floating controls and keeps list cards unfiltered', (
+    tester,
+  ) async {
+    for (final theme in [AppTheme.glassDark, AppTheme.light]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: const PageBackdrop(
+            child: Scaffold(
+              body: Column(
+                children: [
+                  RaisedSurface(child: Text('List')),
+                  RaisedSurface(floating: true, child: Text('Navigation')),
+                  WalletCardSurface(child: Text('Balance')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(BackdropFilter),
+        theme == AppTheme.light ? findsNothing : findsOneWidget,
+      );
+      expect(
+        find.ancestor(
+          of: find.text('List'),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
+    }
+  });
+
+  testWidgets('filter pills use white raised surfaces and flat dark edges', (
+    tester,
+  ) async {
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: FilterPill(
+              label: 'Money in',
+              selected: false,
+              onPressed: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final pill = find.byType(FilterPill);
+      final surface = tester.widget<Material>(
+        find.descendant(of: pill, matching: find.byType(Material)),
+      );
+      final colors = theme.colorScheme;
+      expect(surface.color, colors.surface);
+      expect(surface.elevation, AppSurface.elevation(colors));
+      expect((surface.shape! as StadiumBorder).side, AppSurface.edge(colors));
+      expect(
+        tester.getSize(pill).height,
+        greaterThanOrEqualTo(AppDimensions.touchTarget),
+      );
+    }
+  });
+
   testWidgets('wallet and setup choices use the selected filter colors', (
     tester,
   ) async {

@@ -39,7 +39,9 @@ class FormTypeTabs<T> extends StatelessWidget {
     final shape = pill
         ? const StadiumBorder()
         : const RoundedRectangleBorder(
-            borderRadius: AppDimensions.controlRadius,
+            borderRadius: BorderRadius.all(
+              Radius.circular(AppDimensions.space8 + AppDimensions.space4),
+            ),
           );
     final labelStyle = context.text.labelMedium;
     return RaisedSurface(
@@ -48,6 +50,9 @@ class FormTypeTabs<T> extends StatelessWidget {
       child: SegmentedTabTrack(
         selectedIndex: selectedIndex,
         indicatorShape: pill ? shape : null,
+        indicatorRadius: const BorderRadius.all(
+          Radius.circular(AppDimensions.space8),
+        ),
         children: [
           for (final MapEntry(key: value, value: label) in labels.entries)
             Semantics(
@@ -67,7 +72,9 @@ class FormTypeTabs<T> extends StatelessWidget {
                       ? colors.onPrimaryContainer
                       : colors.onSurfaceVariant,
                   minimumSize: const Size(0, AppDimensions.touchTarget),
-                  padding: const EdgeInsets.all(AppDimensions.space8),
+                  padding: EdgeInsets.all(
+                    pill ? AppDimensions.space8 : AppDimensions.space4,
+                  ),
                   iconSize: AppDimensions.iconSize,
                   textStyle: labelStyle?.copyWith(
                     fontWeight: value == selected

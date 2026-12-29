@@ -29,12 +29,13 @@ class OptionalAction extends StatelessWidget {
           : tint?.onContainer ?? colors.onSurfaceVariant,
     );
     final style = ButtonStyle(
+      backgroundBuilder: context.glass?.buttonLayer(),
       foregroundColor: foreground,
       iconColor: foreground,
       backgroundColor: WidgetStatePropertyAll(
         onPressed == null
             ? context.extra.disabledContainer
-            : tint?.container ?? colors.surface,
+            : tint?.container ?? context.controlColor,
       ),
       textStyle: WidgetStatePropertyAll(context.text.labelSmall),
       minimumSize: const WidgetStatePropertyAll(

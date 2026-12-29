@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'package:UangKu/widgets/pressable.dart';
@@ -7,6 +8,7 @@ import 'app_colors.dart';
 import 'app_dimensions.dart';
 import 'app_surface.dart';
 import 'app_typography.dart';
+import 'glass.dart';
 
 abstract final class AppTheme {
   static ButtonStyle choiceStyle(
@@ -39,6 +41,7 @@ abstract final class AppTheme {
   static ButtonStyle sectionButton(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final glass = theme.extension<GlassStyle>();
     return ElevatedButton.styleFrom(
       minimumSize: const Size(AppDimensions.touchTarget, 36),
       padding: const EdgeInsets.symmetric(
@@ -46,8 +49,8 @@ abstract final class AppTheme {
       ),
       foregroundColor: colors.onSurface,
       iconColor: colors.onSurface,
-      backgroundColor: colors.surface,
-      side: AppSurface.edge(colors),
+      backgroundColor: glass?.control ?? colors.surface,
+      side: glass == null ? AppSurface.edge(colors) : BorderSide.none,
       textStyle: theme.textTheme.labelSmall,
     );
   }
@@ -118,19 +121,43 @@ abstract final class AppTheme {
     AppColors.darkBackground,
   );
 
+  static final glassDark = _build(
+    AppColors.dark.copyWith(
+      surface: const Color(0xFF1B2D43),
+      onSurfaceVariant: const Color(0xFFDCEAF7),
+      primaryContainer: const Color(0xBD12566B),
+      onPrimaryContainer: const Color(0xFFD1FAFF),
+      outlineVariant: const Color(0x42C6E6FF),
+      outline: const Color(0x8FBBDAF0),
+      secondaryContainer: const Color(0x70457092),
+      surfaceContainerLowest: const Color(0x80122339),
+      surfaceContainerLow: GlassStyle.dark.inset,
+      surfaceContainer: const Color(0x66406280),
+      surfaceContainerHigh: const Color(0x75547B99),
+      surfaceContainerHighest: const Color(0x805C80A0),
+    ),
+    ExtraColors.dark.copyWith(
+      disabledContainer: const Color(0x70344C66),
+      disabledForeground: const Color(0xFF94AABD),
+    ),
+    Colors.transparent,
+    glass: GlassStyle.dark,
+  );
+
   static ThemeData _build(
     ColorScheme colors,
     ExtraColors extra,
-    Color background,
-  ) {
+    Color background, {
+    GlassStyle? glass,
+  }) {
     final base = ThemeData(useMaterial3: true, colorScheme: colors);
     final text = base.textTheme
         .merge(AppTypography.scale)
         .apply(bodyColor: colors.onSurface, displayColor: colors.onSurface);
-    final elevation = AppSurface.elevation(colors);
-    final shadow = AppSurface.shadowColor(colors);
-    final edge = AppSurface.edge(colors);
-    final modalSurface = AppSurface.overlay(colors);
+    final elevation = glass == null ? AppSurface.elevation(colors) : 0.0;
+    final shadow = glass?.shadow ?? AppSurface.shadowColor(colors);
+    final edge = glass?.edge ?? AppSurface.edge(colors);
+    final modalSurface = glass?.overlay ?? AppSurface.overlay(colors);
     const controlShape = StadiumBorder();
     final cardShape = RoundedRectangleBorder(
       borderRadius: AppDimensions.cardRadius,
@@ -163,6 +190,7 @@ abstract final class AppTheme {
       elevation: const WidgetStatePropertyAll(0),
     );
     final raisedButton = button.copyWith(
+      backgroundBuilder: glass?.buttonLayer(),
       elevation: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.disabled) ? 0 : elevation,
       ),
@@ -177,16 +205,22 @@ abstract final class AppTheme {
       borderSide: BorderSide(color: extra.error.onContainer),
     );
 
+    Widget navigationIcon(IconData data) {
+      final icon = Icon(data);
+      return glass?.toolbarIcon(icon) ?? icon;
+    }
+
     return base.copyWith(
       textTheme: text,
       iconTheme: base.iconTheme.copyWith(size: AppDimensions.iconSize),
       actionIconTheme: ActionIconThemeData(
-        backButtonIconBuilder: (_) => const Icon(PhosphorIconsBold.caretLeft),
-        closeButtonIconBuilder: (_) => const Icon(PhosphorIconsBold.x),
+        backButtonIconBuilder: (_) =>
+            navigationIcon(PhosphorIconsBold.caretLeft),
+        closeButtonIconBuilder: (_) => navigationIcon(PhosphorIconsBold.x),
         drawerButtonIconBuilder: (_) => const Icon(PhosphorIconsBold.list),
         endDrawerButtonIconBuilder: (_) => const Icon(PhosphorIconsBold.list),
       ),
-      extensions: [extra],
+      extensions: [extra, ?glass],
       scaffoldBackgroundColor: background,
       canvasColor: colors.surface,
       shadowColor: shadow,
@@ -198,6 +232,12 @@ abstract final class AppTheme {
       splashFactory: NoSplash.splashFactory,
       appBarTheme: AppBarThemeData(
         backgroundColor: background,
+        systemOverlayStyle: glass == null
+            ? null
+            : (colors.brightness == Brightness.light
+                      ? SystemUiOverlayStyle.dark
+                      : SystemUiOverlayStyle.light)
+                  .copyWith(statusBarColor: Colors.transparent),
         foregroundColor: colors.onSurface,
         iconTheme: IconThemeData(
           color: colors.onSurface,
@@ -210,7 +250,7 @@ abstract final class AppTheme {
         titleTextStyle: text.titleMedium,
       ),
       cardTheme: CardThemeData(
-        color: colors.surface,
+        color: glass?.control ?? colors.surface,
         surfaceTintColor: Colors.transparent,
         shadowColor: shadow,
         elevation: elevation,
@@ -243,7 +283,7 @@ abstract final class AppTheme {
       ),
       datePickerTheme: DatePickerThemeData(
         backgroundColor: modalSurface,
-        rangePickerBackgroundColor: background,
+        rangePickerBackgroundColor: glass == null ? background : modalSurface,
         rangePickerHeaderBackgroundColor: modalSurface,
         rangePickerHeaderForegroundColor: colors.onSurface,
         shape: cardShape,
@@ -312,7 +352,7 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
-        fillColor: colors.surface,
+        fillColor: glass?.control ?? colors.surface,
         constraints: const BoxConstraints(
           minHeight: AppDimensions.controlHeight,
         ),
@@ -354,31 +394,41 @@ abstract final class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           foregroundColor: colors.onPrimary,
-          backgroundColor: colors.primary,
+          backgroundColor: glass == null
+              ? colors.primary
+              : colors.primary.withAlpha(235),
           disabledForegroundColor: extra.disabledForeground,
           disabledBackgroundColor: extra.disabledContainer,
         ).merge(raisedButton),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          foregroundColor: colors.onPrimaryContainer,
-          backgroundColor: colors.primaryContainer,
-          disabledForegroundColor: extra.disabledForeground,
-          disabledBackgroundColor: extra.disabledContainer,
-        ).merge(raisedButton),
+        style:
+            ElevatedButton.styleFrom(
+                  foregroundColor: colors.onPrimaryContainer,
+                  backgroundColor: colors.primaryContainer,
+                  disabledForegroundColor: extra.disabledForeground,
+                  disabledBackgroundColor: extra.disabledContainer,
+                )
+                .merge(raisedButton)
+                .copyWith(backgroundBuilder: glass?.buttonLayer(lens: true)),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(foregroundColor: extra.primaryAction)
-            .merge(button)
-            .copyWith(
-              side: WidgetStateProperty.resolveWith(
-                (states) => BorderSide(
-                  color: states.contains(WidgetState.focused)
-                      ? extra.primaryAction
-                      : colors.outline,
+        style:
+            OutlinedButton.styleFrom(
+                  foregroundColor: extra.primaryAction,
+                  backgroundColor: glass?.control,
+                )
+                .merge(button)
+                .copyWith(
+                  backgroundBuilder: glass?.buttonLayer(lens: true),
+                  side: WidgetStateProperty.resolveWith(
+                    (states) => BorderSide(
+                      color: states.contains(WidgetState.focused)
+                          ? extra.primaryAction
+                          : glass?.rim ?? colors.outline,
+                    ),
+                  ),
                 ),
-              ),
-            ),
       ),
       textButtonTheme: TextButtonThemeData(
         style:

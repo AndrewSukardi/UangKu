@@ -21,9 +21,11 @@ final _ruleDatesProvider = StreamProvider.autoDispose(
 
 class RecurringPage extends ConsumerWidget {
   const RecurringPage({super.key});
-  static Future<void> open(BuildContext c) => Navigator.of(
-    c,
-  ).push(MaterialPageRoute(builder: (_) => const RecurringPage()));
+  static Future<void> open(BuildContext c) => Navigator.of(c).push(
+    MaterialPageRoute(
+      builder: (_) => const PageBackdrop(child: RecurringPage()),
+    ),
+  );
 
   String _every(RecurringRule r) {
     if (r.frequency == 'custom') return tr('Custom dates');

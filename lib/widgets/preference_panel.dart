@@ -26,15 +26,22 @@ class PreferencePanel extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: context.colors.surface,
-    shape: RoundedRectangleBorder(
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
       borderRadius: AppDimensions.cardRadius,
       side: BorderSide(color: context.colors.outlineVariant),
-    ),
-    clipBehavior: Clip.antiAlias,
-    child: child,
-  );
+    );
+    final glass = context.theme.extension<GlassStyle>();
+    if (glass != null) {
+      return GlassPanel(style: glass, shape: shape, child: child);
+    }
+    return Material(
+      color: context.colors.surface,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+  }
 }
 
 class PreferenceRow extends StatelessWidget {

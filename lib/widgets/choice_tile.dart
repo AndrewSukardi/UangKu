@@ -105,6 +105,11 @@ class ChoiceTile extends StatelessWidget {
       // Avoid clipping the rounded outline a second time at fractional pixels.
       clipBehavior: Clip.none,
       style: AppTheme.choiceStyle(context, style, selected: selected).copyWith(
+        backgroundBuilder: asField
+            ? null
+            : context.glass?.buttonLayer(
+                shape: const RoundedRectangleBorder(borderRadius: radius),
+              ),
         shape: const WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: radius),
         ),

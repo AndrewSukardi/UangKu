@@ -220,6 +220,7 @@ class _PickerSurfaceState extends State<_PickerSurface>
 
   Widget _animatedSurface(BuildContext context) {
     final colors = context.colors;
+    final glass = context.theme.extension<GlassStyle>();
     // The route removes top MediaQuery padding. Paint behind the status bar
     // while keeping the full-page title and actions below it.
     final view = View.of(context);
@@ -268,22 +269,29 @@ class _PickerSurfaceState extends State<_PickerSurface>
                     minHeight: t == 0 ? 0 : height,
                     maxHeight: t == 0 ? compactMax : height,
                   ),
-                  child: Material(
-                    color: AppSurface.overlay(colors),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: radius,
-                      side: BorderSide.lerp(
-                        AppSurface.edge(colors),
-                        BorderSide.none,
-                        t,
-                      ),
-                    ),
-                    animationDuration: Duration.zero,
-                    elevation: AppSurface.elevation(colors) * (1 - t),
-                    shadowColor: AppSurface.shadowColor(colors),
-                    clipBehavior: Clip.antiAlias,
-                    child: body,
-                  ),
+                  child: glass != null
+                      ? GlassPanel(
+                          style: glass,
+                          shape: RoundedRectangleBorder(borderRadius: radius),
+                          floating: true,
+                          child: body,
+                        )
+                      : Material(
+                          color: AppSurface.overlay(colors),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: radius,
+                            side: BorderSide.lerp(
+                              AppSurface.edge(colors),
+                              BorderSide.none,
+                              t,
+                            ),
+                          ),
+                          animationDuration: Duration.zero,
+                          elevation: AppSurface.elevation(colors) * (1 - t),
+                          shadowColor: AppSurface.shadowColor(colors),
+                          clipBehavior: Clip.antiAlias,
+                          child: body,
+                        ),
                 ),
               ),
             );

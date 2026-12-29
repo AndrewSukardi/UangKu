@@ -17,10 +17,24 @@ final profilePortraitProvider = Provider<ProfilePortrait>((ref) {
   return ProfilePortrait.values.asNameMap()[stored] ?? ProfilePortrait.bear;
 });
 
-final appThemeModeProvider = Provider<ThemeMode>((ref) {
-  return switch (ref.watch(settingProvider(appThemeModeKey))) {
-    'light' => ThemeMode.light,
-    'dark' => ThemeMode.dark,
-    _ => ThemeMode.system,
-  };
+enum AppAppearance {
+  system(ThemeMode.system, 'System'),
+  light(ThemeMode.light, 'Light'),
+  dark(ThemeMode.dark, 'Dark'),
+  glassDark(ThemeMode.dark, 'Glass Dark');
+
+  const AppAppearance(this.mode, this.label);
+  final ThemeMode mode;
+  final String label;
+  bool get isGlass => this == glassDark;
+}
+
+final appAppearanceProvider = Provider<AppAppearance>((ref) {
+  final stored = ref.watch(settingProvider(appThemeModeKey));
+  if (stored == 'glassLight') return AppAppearance.light;
+  return AppAppearance.values.asNameMap()[stored] ?? AppAppearance.system;
 });
+
+final appThemeModeProvider = Provider<ThemeMode>(
+  (ref) => ref.watch(appAppearanceProvider).mode,
+);

@@ -158,6 +158,7 @@ class FormPickerField extends StatelessWidget {
     this.leading,
     this.trailing,
     this.footer,
+    this.onClose,
     this.isRequired = false,
   });
 
@@ -167,6 +168,7 @@ class FormPickerField extends StatelessWidget {
   final Widget? leading;
   final Widget? trailing;
   final Widget? footer;
+  final VoidCallback? onClose;
   final bool isRequired;
 
   @override
@@ -184,7 +186,12 @@ class FormPickerField extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FormFieldHeader(label: label, isRequired: isRequired, onTap: onPressed),
+        FormFieldHeader(
+          label: label,
+          isRequired: isRequired,
+          onTap: onClose == null ? onPressed : null,
+          onClose: onClose,
+        ),
         FormFieldSurface(
           child: footer == null
               ? picker
@@ -313,22 +320,36 @@ class FormFieldSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final glass = context.glass;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: search ? colors.surfaceContainerLow : colors.surface,
+        color: glass != null
+            ? null
+            : search
+            ? colors.surfaceContainerLow
+            : colors.surface,
+        gradient: glass?.panel,
         borderRadius: borderRadius,
         border:
             border ??
-            (search
+            (glass != null
+                ? null
+                : search
                 ? Border.all(color: colors.outlineVariant)
                 : Border.fromBorderSide(AppSurface.edge(colors))),
-        boxShadow: search ? null : AppSurface.shadows(colors),
+        boxShadow: search ? null : glass?.shadows ?? AppSurface.shadows(colors),
       ),
       child: Material(
         type: MaterialType.transparency,
         borderRadius: borderRadius,
         clipBehavior: Clip.antiAlias,
-        child: child,
+        child: glass == null || border != null
+            ? child
+            : GlassFinish(
+                shape: RoundedRectangleBorder(borderRadius: borderRadius),
+                rim: glass.rim,
+                child: child,
+              ),
       ),
     );
   }

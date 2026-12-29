@@ -70,7 +70,7 @@ class _TransferRateFieldState extends State<TransferRateField> {
               padding: const EdgeInsets.symmetric(
                 horizontal: AppDimensions.space8,
               ),
-            ),
+            ).copyWith(backgroundBuilder: context.glass?.buttonLayer()),
             icon: const Icon(
               PhosphorIconsRegular.checkCircle,
               size: AppDimensions.space16,
@@ -93,7 +93,7 @@ class _TransferRateFieldState extends State<TransferRateField> {
       onPressed: form.flipRate,
       icon: CircleAvatar(
         radius: AppDimensions.space16,
-        backgroundColor: context.colors.surface,
+        backgroundColor: context.controlColor,
         foregroundColor: context.extra.primaryAction,
         child: const Icon(
           PhosphorIconsRegular.arrowsLeftRight,

@@ -276,7 +276,8 @@ class _DebtList extends ConsumerWidget {
         ),
         DecoratedSliver(
           decoration: BoxDecoration(
-            color: context.theme.scaffoldBackgroundColor,
+            color:
+                context.glass?.inset ?? context.theme.scaffoldBackgroundColor,
             borderRadius: AppDimensions.sheetRadius,
           ),
           sliver: SliverMainAxisGroup(
@@ -365,7 +366,7 @@ class _Summary extends StatelessWidget {
     Widget badge(String label, String amount) => DecoratedBox(
       decoration: ShapeDecoration(
         shape: const StadiumBorder(),
-        color: context.colors.surface,
+        color: context.controlColor,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -480,7 +481,8 @@ class _DebtHistory extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Dialog(
     insetPadding: const EdgeInsets.all(AppDimensions.space16),
-    backgroundColor: context.theme.scaffoldBackgroundColor,
+    backgroundColor:
+        context.glass?.overlay ?? context.theme.scaffoldBackgroundColor,
     clipBehavior: Clip.antiAlias,
     child: Column(
       mainAxisSize: MainAxisSize.min,

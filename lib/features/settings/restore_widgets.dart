@@ -148,8 +148,11 @@ class BackupPreview extends ConsumerWidget {
     final time = ref.watch(timeFormatProvider);
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      backgroundColor: context.colors.surface,
+      shape: RoundedRectangleBorder(
+        side: context.glass?.edge ?? BorderSide.none,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      backgroundColor: context.glass?.overlay ?? context.colors.surface,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 22, 20, 8),
         child: SizedBox(

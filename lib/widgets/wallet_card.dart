@@ -390,9 +390,44 @@ class WalletCardSurface extends StatelessWidget {
     final dark = colors.brightness == Brightness.dark;
     final tint = this.tint;
     final height = minHeight;
+    final glass = context.theme.extension<GlassStyle>();
+    final constraints = height == null
+        ? null
+        : BoxConstraints(minHeight: height);
+    if (glass != null) {
+      final tintColor = _readableTint(
+        surface,
+        tint ?? colors.primary,
+        dark ? 0.32 : 0.48,
+        colors.onSurfaceVariant,
+      );
+      return GlassPanel(
+        style: glass,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppDimensions.cardRadius,
+        ),
+        gradient:
+            gradient ??
+            LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                tintColor.withAlpha(190),
+                glass.panel.colors.first,
+                glass.panel.colors.last,
+              ],
+            ),
+        child: Container(
+          width: double.infinity,
+          constraints: constraints,
+          padding: const EdgeInsets.all(AppDimensions.space16),
+          child: child,
+        ),
+      );
+    }
     return Container(
       width: double.infinity,
-      constraints: height == null ? null : BoxConstraints(minHeight: height),
+      constraints: constraints,
       padding: const EdgeInsets.all(AppDimensions.space16),
       foregroundDecoration: BoxDecoration(
         borderRadius: AppDimensions.cardRadius,

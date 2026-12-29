@@ -593,11 +593,11 @@ class _TimePageState extends State<_TimePage> {
           padding: const EdgeInsets.all(AppDimensions.space8),
           backgroundColor: selected
               ? context.colors.primaryContainer
-              : context.colors.surface,
+              : context.controlColor,
           foregroundColor: selected
               ? context.colors.onPrimaryContainer
               : context.colors.onSurfaceVariant,
-        ),
+        ).copyWith(backgroundBuilder: context.glass?.buttonLayer()),
         onPressed: () => _setHour(_h % 12 + period.index * 12),
         child: FittedBox(
           fit: BoxFit.scaleDown,
