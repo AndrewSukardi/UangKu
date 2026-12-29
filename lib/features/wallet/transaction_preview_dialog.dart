@@ -16,6 +16,7 @@ import 'package:UangKu/widgets/app_snack_bar.dart';
 import 'package:UangKu/widgets/category_icon.dart';
 import 'package:UangKu/widgets/detail_dialog.dart';
 import 'package:UangKu/widgets/wallet_icon.dart';
+import 'package:UangKu/widgets/transaction_photo.dart';
 
 class TransactionPreviewDialog extends ConsumerStatefulWidget {
   const TransactionPreviewDialog({
@@ -258,6 +259,11 @@ class TransactionDetailsContent extends ConsumerWidget {
           const Divider(),
           Text(context.tr('Description'), style: context.text.labelMedium),
           Text(description, style: context.text.bodyMedium),
+        ],
+        if (ref.watch(transactionPhotosProvider(tx.id)).value case final photos?
+            when photos.isNotEmpty) ...[
+          const Divider(),
+          PhotoAttachments(photos: photos),
         ],
       ],
     );

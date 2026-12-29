@@ -162,19 +162,22 @@ class TransactionEditFormData extends TransactionFormData {
         date == tx.occurredAtDate ? tx.occurredAt : toDbLocal(date),
       ),
     );
-    if (editLoan) {
-      await dao.transaction(() async {
+    if (!editLoan && !photoChanged) {
+      await dao.updateEntry(tx.id, changes);
+      return tx.id;
+    }
+    await dao.transaction(() async {
+      if (editLoan) {
         final person = normalizeLoanPerson(counterparty!);
         final previous = normalizeLoanPerson(entry.plan?.counterparty ?? '');
         await plans.renameLoan(
           entry.plan!.id,
           person == previous ? null : person,
         );
-        await dao.updateEntry(tx.id, changes);
-      });
-    } else {
+      }
       await dao.updateEntry(tx.id, changes);
-    }
+      if (photoChanged) await dao.setPhotos(tx.id, photos);
+    });
     return tx.id;
   }
 

@@ -1,5 +1,6 @@
 import 'package:UangKu/l10n/app_language.dart';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -249,6 +250,18 @@ class TransactionFormData extends ChangeNotifier {
   int? categoryId; // expense / income only
   String? note;
   String? description;
+  // Null leaves persisted photos untouched. An empty draft removes them all.
+  List<Uint8List>? _photos;
+  List<Uint8List> get photos => _photos ?? const [];
+  bool get photoChanged => _photos != null;
+  Uint8List? get photo => photos.firstOrNull;
+  void setPhoto(Uint8List? jpeg) => setPhotos([?jpeg]);
+
+  void setPhotos(List<Uint8List> photos) {
+    _photos = List.unmodifiable(photos);
+    notifyListeners();
+  }
+
   DateTime get date => dateField.value ?? DateTime.now();
 
   String? counterparty;
@@ -537,6 +550,7 @@ class TransactionFormData extends ChangeNotifier {
     dateField.value = DateTime.now();
     note = b.note;
     description = b.description;
+    _photos = null;
     fillTick.value++;
     notifyListeners();
   }
@@ -825,7 +839,8 @@ class TransactionFormData extends ChangeNotifier {
   }
 
   bool isStepValid(TxStep step) => stepError(step) == null;
-  bool get isFormValid => steps.every(isStepValid);
+  bool get isFormValid =>
+      !(installmentActive && photos.isNotEmpty) && steps.every(isStepValid);
 
   // ------------------------------------------------------------ save
   /// Returns the new transaction id, or the new plan id for an installment purchase.
@@ -872,6 +887,7 @@ class TransactionFormData extends ChangeNotifier {
           ? dao.borrowMoney
           : dao.lendMoney;
       return openLoan(
+        photos: photos,
         counterparty: counterparty!.trim(),
         walletId: walletId,
         currency: walletCurrency!,
@@ -923,7 +939,13 @@ class TransactionFormData extends ChangeNotifier {
       throw StateError('save() called on an invalid TransactionFormData');
     }
     final saveRate = needsExchangeRate && rememberRate && !usingSavedRate;
-    if (!repeatActive && !saveRate) return _saveCore(dao, plans);
+    // Loan disbursements attach photos inside the DAO and return a plan ID.
+    final attachments = loanAction?.isRepayment == false
+        ? const <Uint8List>[]
+        : photos;
+    if (!repeatActive && !saveRate && attachments.isEmpty) {
+      return _saveCore(dao, plans);
+    }
 
     // Store exactly what was typed, even if the user flipped the display.
     final original = _quotedRate?.original;
@@ -931,6 +953,7 @@ class TransactionFormData extends ChangeNotifier {
     final input = original ?? exchangeRate.text;
     return dao.transaction(() async {
       final id = await _saveCore(dao, plans);
+      if (attachments.isNotEmpty) await dao.setPhotos(id, attachments);
       if (saveRate) {
         // The transfer fee is charged separately from the quoted exchange rate.
         await dao.attachedDatabase.saveRate(
@@ -1082,7 +1105,7 @@ class CardPaymentFormData extends TransactionFormData {
           tr('Payment exceeds the remaining statement balance.'),
         );
       }
-      return dao.addTransfer(
+      final id = await dao.addTransfer(
         fromWalletId: fromId,
         toWalletId: cardId,
         amountMinor: amountMinor,
@@ -1090,6 +1113,8 @@ class CardPaymentFormData extends TransactionFormData {
         note: tr('Credit card payment'),
         description: details == null || details.isEmpty ? null : details,
       );
+      if (photos.isNotEmpty) await dao.setPhotos(id, photos);
+      return id;
     });
   }
 
