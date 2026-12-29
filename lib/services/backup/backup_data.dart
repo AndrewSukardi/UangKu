@@ -2,12 +2,13 @@ import 'dart:convert';
 import 'dart:isolate';
 
 import 'package:UangKu/core/database/app_database.dart';
+import 'package:UangKu/core/database/schema_migrations.dart';
 import 'package:UangKu/core/database/sql_objects.dart';
 import 'package:UangKu/core/providers/app_preferences.dart';
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart' show listEquals;
 
 import 'backup_appearance.dart';
+import 'backup_schema.dart';
 
 part 'backup_merge.dart';
 
@@ -59,6 +60,17 @@ class BackupData {
     final appearance = await BackupAppearance.capture();
     final date = created ?? DateTime.now();
     final snapshot = await db.transaction(() async {
+      // Reject oversized photo collections before materializing every JPEG
+      // and its base64 copy in memory. The final check covers the other data.
+      final photos = await db
+          .customSelect(
+            'SELECT COALESCE(SUM(4 * ((length(jpeg) + 2) / 3)), 0) AS encoded '
+            'FROM transaction_photos',
+          )
+          .getSingle();
+      if (photos.read<int>('encoded') > maxBackupBytes - 128) {
+        throw StateError('Backup exceeds the 32 MB limit.');
+      }
       final tables = <String, dynamic>{};
       for (final table in db.allTables) {
         final name = table.actualTableName;
@@ -105,42 +117,56 @@ class BackupData {
   static Object? _encodeValue(Object? value) =>
       value is Uint8List ? base64Encode(value) : value;
 
-  static Map<String, dynamic> _decode(Uint8List bytes) =>
-      jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+  static Map<String, dynamic> _decode(
+    Uint8List bytes,
+    SchemaMigrations migrations,
+  ) {
+    final data = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+    final schema = data['schema'];
+    if (data['format'] != 'UangKu/1' ||
+        schema is! int ||
+        schema < 1 ||
+        schema > migrations.version) {
+      throw const FormatException('Unsupported backup version');
+    }
+    final tables = data['tables'];
+    if (tables is! Map<String, dynamic>) throw const FormatException();
+    if (schema < migrations.version) {
+      upgradeBackupTables(migrations, schema, tables);
+    }
+    return data;
+  }
 
   static Future<BackupData> read(AppDatabase db, Uint8List bytes) async {
     if (bytes.length < 256 * 1024) return BackupData.parse(db, bytes);
-    final data = await Isolate.run(() => _decode(bytes));
+    final migrations = db.migrations;
+    final data = await Isolate.run(() => _decode(bytes, migrations));
     return BackupData._validate(db, data);
   }
 
   factory BackupData.parse(AppDatabase db, Uint8List bytes) =>
-      BackupData._validate(db, _decode(bytes));
+      BackupData._validate(db, _decode(bytes, db.migrations));
 
   factory BackupData._validate(AppDatabase db, Map<String, dynamic> data) {
-    if (data['format'] != 'UangKu/1' || data['schema'] != db.schemaVersion) {
-      throw const FormatException('Unsupported backup version');
-    }
     final tables = data['tables'] as Map<String, dynamic>;
     if (tables.length != db.allTables.length) throw const FormatException();
     for (final table in db.allTables) {
-      final item = tables[table.actualTableName] as Map;
-      final columns = table.$columns.map((c) => c.name).toList();
-      if (!listEquals(columns, (item['columns'] as List).cast<String>())) {
-        throw const FormatException();
-      }
-      for (final row in item['rows'] as List) {
-        if (row is! List || row.length != columns.length) {
-          throw const FormatException();
-        }
+      final fields = table.$columns;
+      final columns = fields.map((c) => c.name).toList();
+      for (final row in alignBackupRows(
+        tables[table.actualTableName],
+        columns,
+      )) {
         for (var i = 0; i < columns.length; i++) {
-          final column = table.$columns[i];
+          final column = fields[i];
           final value = row[i];
           if (value == null && column.$nullable) continue;
           if (column.type == DriftSqlType.blob && value is String) {
             row[i] = base64Decode(value);
           } else if (!switch (column.type) {
             DriftSqlType.string => value is String,
+            DriftSqlType.blob => value is Uint8List,
+            DriftSqlType.double => value is double,
             DriftSqlType.int => value is int,
             DriftSqlType.bool => value is int && (value == 0 || value == 1),
             _ => false,

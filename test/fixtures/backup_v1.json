@@ -1,0 +1,80 @@
+{
+  "format": "UangKu/1",
+  "schema": 1,
+  "created": "2026-02-01T00:00:00Z",
+  "preferences": {"first_setup": "complete", "profile_name": "Alex"},
+  "tables": {
+    "currencies": {
+      "columns": ["code","name","symbol","minor_unit","zero_shortcut"],
+      "rows": [["IDR","Indonesian Rupiah","Rp",0,"000"]]
+    },
+    "exchange_rates": {
+      "columns": ["id","source","destination","rate","effective_at"],
+      "rows": []
+    },
+    "icons": {
+      "columns": ["created_at","id","kind","name","value","image","mime_type","tags","is_builtin"],
+      "rows": []
+    },
+    "categories": {
+      "columns": ["uuid","created_at","updated_at","id","parent_id","name","type","icon_id","color","is_archived","sort_order"],
+      "rows": []
+    },
+    "banks": {
+      "columns": ["uuid","created_at","updated_at","id","code","name","type","short_name","logo_asset","logo_svg","icon_id","color","country","is_builtin","is_archived","sort_order"],
+      "rows": []
+    },
+    "wallets": {
+      "columns": ["uuid","created_at","updated_at","id","name","type","currency","icon_id","bank_id","color","initial_balance_minor","is_emergency","include_in_total","is_archived","sort_order","note","credit_limit_minor","statement_day","release_day","due_day"],
+      "rows": [["0123456789abcdef0123456789abcdef","2026-02-01T00:00:00Z","2026-02-01T00:00:00Z",7,"Travel","cash","IDR",null,null,null,50000,0,1,0,0,"Cash for trip",null,null,null,null]]
+    },
+    "payment_plans": {
+      "columns": ["uuid","created_at","updated_at","id","name","kind","wallet_id","category_id","counterparty","currency","principal_minor","interest_rate_bp","admin_fee_minor","term_months","start_date","is_cancelled","note"],
+      "rows": []
+    },
+    "plan_payments": {
+      "columns": ["id","plan_id","seq","due_date","principal_minor","interest_minor","fee_minor","total_minor","skip_automatic_posting"],
+      "rows": []
+    },
+    "recurring_rules": {
+      "columns": ["uuid","created_at","updated_at","id","type","wallet_id","to_wallet_id","category_id","amount_minor","fee_minor","to_amount_minor","note","description","frequency","interval_count","start_date","end_date","next_due_date","time_of_day","is_active"],
+      "rows": []
+    },
+    "transactions": {
+      "columns": ["uuid","created_at","updated_at","id","type","wallet_id","to_wallet_id","category_id","amount_minor","fee_minor","to_amount_minor","plan_id","plan_payment_id","recurring_rule_id","occurred_at","note","description"],
+      "rows": [["fedcba9876543210fedcba9876543210","2026-02-01T00:00:00Z","2026-02-01T00:00:00Z",15,"income",7,null,null,100000,0,null,null,null,null,"2026-02-01T07:00:00","Deposit",null]]
+    },
+    "asset_purchases": {
+      "columns": ["uuid","created_at","updated_at","id","name","category_id","description","transaction_id","currency","amount_minor","purchased_on"],
+      "rows": []
+    },
+    "wallet_reconciliations": {
+      "columns": ["created_at","id","wallet_id","balance_before_minor","balance_after_minor"],
+      "rows": []
+    },
+    "budgets": {
+      "columns": ["uuid","created_at","updated_at","is_combined","id","name","category_id","wallet_id","currency","amount_minor","period","start_day","alert_percent","is_active"],
+      "rows": []
+    },
+    "budget_wallets": {
+      "columns": ["id","budget_id","wallet_id"],
+      "rows": []
+    },
+    "card_statements": {
+      "columns": ["id","wallet_id","statement_date","release_date","due_date","total_due_minor","min_due_minor","is_paid","paid_at"],
+      "rows": []
+    },
+    "card_reminders": {
+      "columns": ["id","wallet_id","event","days_before","remind_time","is_enabled","last_notified_event"],
+      "rows": []
+    },
+    "recurring_rule_dates": {
+      "columns": ["id","rule_id","due_date","is_posted"],
+      "rows": []
+    },
+    "tx_bookmarks": {
+      "columns": ["uuid","created_at","updated_at","id","name","type","wallet_id","to_wallet_id","category_id","amount_minor","fee_minor","note","description","installment_json","sort_order"],
+      "rows": []
+    }
+  }
+}

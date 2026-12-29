@@ -39,6 +39,21 @@ class _BackupMerge {
       final name = table.actualTableName;
       final columns = table.$columns.map((c) => c.name).toList();
       final source = (tables[name]['rows'] as List).cast<List>();
+      if (name == 'transaction_photos') {
+        // Restore all positions for new transactions. Keep local edits and
+        // removals when a transaction already exists on this phone.
+        final additions = <List>[];
+        for (final values in source) {
+          final row = _Row.fromIterables(columns, values);
+          _remap(row);
+          if (_inserted['transactions']!.contains(row['transaction_id'])) {
+            additions.add([for (final column in columns) row[column]]);
+          }
+        }
+        advance(source.length - additions.length);
+        await BackupData._insertRows(db, table, additions, advance);
+        continue;
+      }
       if (name == 'currencies') {
         final units = {
           for (final c in await db.select(db.currencies).get())

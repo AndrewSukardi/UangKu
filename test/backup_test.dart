@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:UangKu/core/database/app_database.dart';
+import 'package:UangKu/core/database/initial_schema.dart';
+import 'package:UangKu/core/database/schema_migrations.dart';
 import 'package:UangKu/core/providers/app_preferences.dart';
 import 'package:UangKu/core/providers/database_providers.dart';
 import 'package:UangKu/services/app_appearance.dart';
@@ -19,10 +21,91 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:UangKu/services/backup/phone_transfer.dart';
 import 'package:cryptography/cryptography.dart';
+import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
+
+// Exercise a real SQLite restore into a newer layout without changing the
+// production database or requiring a new generated Drift schema in this test.
+class _NewerDatabase extends AppDatabase {
+  _NewerDatabase({this.needsMigration = false, File? file})
+    : super(file == null ? NativeDatabase.memory() : NativeDatabase(file));
+
+  final bool needsMigration;
+
+  @override
+  SchemaMigrations get migrations => SchemaMigrations([
+    ...appMigrations.steps,
+    [
+      'ALTER TABLE wallets ADD COLUMN old_label TEXT',
+      "UPDATE wallets SET old_label = name || ' account'",
+    ],
+    [
+      if (needsMigration)
+        'ALTER TABLE wallets ADD COLUMN label TEXT NOT NULL'
+      else
+        'ALTER TABLE wallets RENAME COLUMN old_label TO label',
+      'ALTER TABLE wallets ADD COLUMN visible INTEGER NOT NULL DEFAULT 1',
+      'ALTER TABLE wallets ADD COLUMN priority INTEGER NOT NULL DEFAULT 7',
+      'CREATE TABLE extra_rates (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+          'source TEXT NOT NULL REFERENCES currencies(code), '
+          'destination TEXT NOT NULL REFERENCES currencies(code), '
+          'rate TEXT NOT NULL, effective_at TEXT NOT NULL, CHECK (source <> destination))',
+    ],
+  ]);
+
+  late final _newWallets = _NewerWallets(this, needsMigration);
+
+  @override
+  $WalletsTable get wallets => _newWallets;
+
+  @override
+  List<drift.DatabaseSchemaEntity> get allSchemaEntities => [
+    ...super.allSchemaEntities,
+    _ExtraRates(this),
+  ];
+}
+
+class _ExtraRates extends $ExchangeRatesTable {
+  _ExtraRates(super.attachedDatabase);
+
+  @override
+  String get actualTableName => 'extra_rates';
+}
+
+class _NewerWallets extends $WalletsTable {
+  _NewerWallets(super.attachedDatabase, this.needsMigration);
+
+  final bool needsMigration;
+
+  @override
+  List<drift.GeneratedColumn> get $columns => [
+    drift.GeneratedColumn<String>(
+      'label',
+      actualTableName,
+      !needsMigration,
+      type: drift.DriftSqlType.string,
+    ),
+    ...super.$columns.reversed,
+    drift.GeneratedColumn<bool>(
+      'visible',
+      actualTableName,
+      false,
+      type: drift.DriftSqlType.bool,
+      defaultValue: const drift.Constant(true),
+    ),
+    drift.GeneratedColumn<int>(
+      'priority',
+      actualTableName,
+      false,
+      type: drift.DriftSqlType.int,
+      defaultValue: const drift.Constant(7),
+    ),
+  ];
+}
 
 class MemorySettings extends Fake implements SharedPreferencesAsync {
   final values = <String, String>{};
@@ -664,6 +747,362 @@ void main() {
         currency: 'IDR',
       );
     });
+
+    test(
+      'transaction photos restore and follow remapped IDs on merge',
+      () async {
+        final original = await db.select(db.transactions).getSingle();
+        final photo = Uint8List.fromList([255, 216, 255, 217]);
+        final second = Uint8List.fromList([255, 216, 1, 255, 217]);
+        await db.transactionsDao.setPhotos(original.id, [photo, second]);
+        final backup = await BackupData.read(
+          db,
+          await BackupData.capture(db, prefs),
+        );
+        await db.transactionsDao.deleteEntry(original.id);
+        await backup.restore(db, prefs, mode: RestoreMode.merge);
+        final imported = await db.select(db.transactions).getSingle();
+        expect(imported.id, isNot(original.id));
+        expect(await db.transactionsDao.watchPhotos(imported.id).first, [
+          photo,
+          second,
+        ]);
+        await db.transactionsDao.setPhoto(imported.id, null);
+        await backup.restore(db, prefs, mode: RestoreMode.merge);
+        expect(await db.select(db.transactionPhotos).get(), isEmpty);
+        await backup.restore(db, prefs);
+        expect(await db.transactionsDao.watchPhotos(original.id).first, [
+          photo,
+          second,
+        ]);
+      },
+    );
+
+    test('unlinked loan entries retain their balance after restore', () async {
+      final dao = db.transactionsDao;
+      final planId = await dao.borrowMoney(
+        counterparty: 'Dina',
+        currency: 'IDR',
+        amountMinor: 5000,
+        occurredAt: DateTime(2026, 1, 1),
+      );
+      await dao.payDebt(
+        planId: planId,
+        amountMinor: 1500,
+        occurredAt: DateTime(2026, 1, 2),
+      );
+      final backup = await BackupData.read(
+        db,
+        await BackupData.capture(db, prefs),
+      );
+      await db.plansDao.deleteLoan(planId);
+      await backup.restore(db, prefs);
+      final entries = await dao.planEntries(planId).get();
+      expect(entries, hasLength(2));
+      expect(entries.map((entry) => entry.tx.walletId), everyElement(isNull));
+      expect(await dao.planOutstanding(planId), 3500);
+    });
+
+    test('a single-photo v3 backup restores as the first attachment', () async {
+      final data = jsonDecode(utf8.decode(bytes));
+      final original = await db.select(db.transactions).getSingle();
+      final photo = Uint8List.fromList([255, 216, 255, 217]);
+      data['schema'] = 3;
+      data['tables']['transaction_photos'] = {
+        'columns': ['transaction_id', 'jpeg'],
+        'rows': [
+          [original.id, base64Encode(photo)],
+        ],
+      };
+      final backup = await BackupData.read(
+        db,
+        Uint8List.fromList(utf8.encode(jsonEncode(data))),
+      );
+      await backup.restore(db, prefs);
+      final row = await db.select(db.transactionPhotos).getSingle();
+      expect(row.transactionId, original.id);
+      expect(row.position, 0);
+      expect(row.jpeg, photo);
+    });
+
+    test('replaying migrations matches a fresh Drift install', () async {
+      final history = sqlite3.openInMemory();
+      addTearDown(history.close);
+      for (final sql in initialTableSql.followedBy(
+        db.migrations.between(1, db.schemaVersion),
+      )) {
+        history.execute(sql);
+      }
+      final tables = history.select(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'",
+      );
+      expect(
+        tables.map((t) => t['name']),
+        unorderedEquals(db.allTables.map((t) => t.actualTableName)),
+      );
+      for (final table in db.allTables) {
+        final sql = 'PRAGMA table_info("${table.actualTableName}")';
+        final fresh = await db.customSelect(sql).get();
+        // Physical column order may differ after ALTER TABLE.
+        expect(
+          [
+            for (final row in history.select(sql)) {...row}..remove('cid'),
+          ],
+          unorderedEquals([
+            for (final row in fresh) {...row.data}..remove('cid'),
+          ]),
+          reason: table.actualTableName,
+        );
+      }
+    });
+
+    test(
+      'a frozen schema 1 file still restores into the shipping database',
+      () async {
+        final file = await File('test/fixtures/backup_v1.json').readAsBytes();
+        final backup = await BackupData.read(db, file);
+        await backup.restore(db, prefs);
+        final wallet = await db.select(db.wallets).getSingle();
+        final entry = await db.select(db.transactions).getSingle();
+        expect(wallet.initialBalanceMinor, 50000);
+        expect(entry.walletId, wallet.id);
+        expect(entry.amountMinor, 100000);
+        expect(entry.note, 'Deposit');
+        expect(
+          (await db.walletsDao.getWalletBalance(wallet.id))!.balanceMinor,
+          150000,
+        );
+        expect(storage.values[profileNameKey], 'Alex');
+      },
+    );
+
+    test('same-version column reordering preserves the values', () async {
+      final data = jsonDecode(utf8.decode(bytes));
+      final tx = data['tables']['transactions'];
+      tx['columns'] = (tx['columns'] as List).reversed.toList();
+      tx['rows'] = [
+        for (final row in tx['rows']) (row as List).reversed.toList(),
+      ];
+      await BackupData.parse(
+        db,
+        utf8.encode(jsonEncode(data)),
+      ).restore(db, prefs);
+      final entry = await db.select(db.transactions).getSingle();
+      expect(entry.amountMinor, 150000);
+      expect(entry.walletId, (await db.select(db.wallets).getSingle()).id);
+    });
+
+    for (final mode in RestoreMode.values) {
+      test(
+        'upgrades an old backup with new columns and a new table on ${mode.name}',
+        () async {
+          final target = _NewerDatabase();
+          addTearDown(target.close);
+          final backup = await BackupData.read(target, bytes);
+          expect(await backup.restore(target, prefs, mode: mode), (
+            wallets: 1,
+            transactions: 1,
+          ));
+          final wallet = await target.select(target.wallets).getSingle();
+          expect(wallet.name, 'Travel');
+          expect((await target.iconsDao.getIcon(wallet.iconId!))!.image, [
+            0,
+            1,
+            255,
+          ]);
+          expect(
+            (await target.walletsDao.getWalletBalance(wallet.id))!.balanceMinor,
+            150000,
+          );
+          final fields = await target
+              .customSelect('SELECT label, visible, priority FROM wallets')
+              .getSingle();
+          expect(fields.data, {
+            'label': 'Travel account',
+            'visible': 1,
+            'priority': 7,
+          });
+          expect(
+            await target.customSelect('SELECT * FROM extra_rates').get(),
+            isEmpty,
+          );
+          expect(
+            await target.customSelect('PRAGMA foreign_key_check').get(),
+            isEmpty,
+          );
+          if (mode == RestoreMode.merge) {
+            expect(await backup.restore(target, prefs, mode: mode), (
+              wallets: 0,
+              transactions: 0,
+            ));
+          }
+        },
+      );
+    }
+
+    Future<File> installedCopy() async {
+      final directory = await Directory.systemTemp.createTemp(
+        'uangku-upgrade-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/installed.sqlite');
+      await BackupData.parse(db, bytes).restore(db, prefs);
+      await db.customStatement('VACUUM INTO ?', [file.path]);
+      return file;
+    }
+
+    test(
+      'an installed database and a backup run the same migrations once',
+      () async {
+        final file = await installedCopy();
+        final installed = _NewerDatabase(file: file);
+        final restored = _NewerDatabase();
+        addTearDown(restored.close);
+        try {
+          await BackupData.parse(restored, bytes).restore(restored, prefs);
+          for (final table in installed.allTables) {
+            final query = 'SELECT * FROM "${table.actualTableName}"';
+            final actual = await installed.customSelect(query).get();
+            final expected = await restored.customSelect(query).get();
+            expect(
+              actual.map((row) => row.data),
+              unorderedEquals(expected.map((row) => row.data)),
+              reason: table.actualTableName,
+            );
+          }
+          expect(
+            (await installed.customSelect('PRAGMA foreign_keys').getSingle())
+                .data
+                .values
+                .single,
+            1,
+          );
+          expect(
+            (await installed.customSelect('PRAGMA user_version').getSingle())
+                .data
+                .values
+                .single,
+            installed.schemaVersion,
+          );
+          expect(
+            (await installed.walletsDao.getWalletBalance(1))!.balanceMinor,
+            150000,
+          );
+          await expectLater(
+            installed.customStatement('DELETE FROM icons WHERE is_builtin = 1'),
+            throwsA(anything),
+          );
+          await installed.customStatement(
+            "UPDATE wallets SET label = 'User edit'",
+          );
+        } finally {
+          await installed.close();
+        }
+        final reopened = _NewerDatabase(file: file);
+        addTearDown(reopened.close);
+        expect(
+          (await reopened.customSelect('SELECT label FROM wallets').getSingle())
+              .data['label'],
+          'User edit',
+        );
+      },
+    );
+
+    test(
+      'a failed second migration rolls back the file and its version',
+      () async {
+        final file = await installedCopy();
+        final broken = _NewerDatabase(file: file, needsMigration: true);
+        try {
+          await expectLater(
+            broken.customSelect('SELECT 1').get(),
+            throwsA(anything),
+          );
+        } finally {
+          await broken.close();
+        }
+        final original = sqlite3.open(file.path);
+        addTearDown(original.close);
+        expect(original.userVersion, db.schemaVersion);
+        expect(
+          original.select('SELECT * FROM wallets').columnNames,
+          isNot(contains('old_label')),
+        );
+        expect(
+          original.select('SELECT name FROM wallets').single['name'],
+          'Travel',
+        );
+        expect(
+          original
+              .select('SELECT * FROM v_wallet_balance')
+              .single['balance_minor'],
+          150000,
+        );
+      },
+    );
+
+    test(
+      'intermediate versions keep edited values and skip earlier steps',
+      () async {
+        final target = _NewerDatabase();
+        addTearDown(target.close);
+        final data = jsonDecode(utf8.decode(bytes));
+        data['schema'] = db.schemaVersion + 1;
+        final wallets = data['tables']['wallets'];
+        wallets['columns'].insert(0, 'old_label');
+        wallets['rows'].single.insert(0, 'Edited by user');
+        // Exercise the isolate path for older files as well.
+        data['padding'] = ' ' * (256 * 1024);
+        final backup = await BackupData.read(
+          target,
+          utf8.encode(jsonEncode(data)),
+        );
+        await backup.restore(target, prefs);
+        expect(
+          (await target.customSelect('SELECT label FROM wallets').getSingle())
+              .data['label'],
+          'Edited by user',
+        );
+      },
+    );
+
+    test('a new required column without a migration blocks restore', () async {
+      final target = _NewerDatabase(needsMigration: true);
+      addTearDown(target.close);
+      expect(() => BackupData.parse(target, bytes), throwsFormatException);
+    });
+
+    test(
+      'missing, duplicate and unknown fields cannot masquerade as upgrades',
+      () async {
+        final newer = _NewerDatabase();
+        addTearDown(newer.close);
+        for (final target in [db, newer]) {
+          final data = jsonDecode(utf8.decode(bytes));
+          void rejected() => expect(
+            () => BackupData.parse(target, utf8.encode(jsonEncode(data))),
+            throwsFormatException,
+          );
+          final tables = data['tables'];
+          final columns = tables['wallets']['columns'] as List;
+          final rows = tables['wallets']['rows'] as List;
+          final last = columns.last;
+          columns.last = columns.first;
+          rejected();
+          columns.last = 'unknown';
+          rejected();
+          columns.last = last;
+          final missing = tables.remove('budgets');
+          rejected();
+          tables['budgets'] = missing;
+          columns.removeLast();
+          rows.single.removeLast();
+          rejected();
+        }
+        expect(await db.select(db.wallets).get(), hasLength(2));
+        expect(storage.values[profileNameKey], 'Other');
+      },
+    );
 
     test(
       'restores rows, blobs, preferences and keeps device history',

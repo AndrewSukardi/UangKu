@@ -17,6 +17,28 @@ Local files, Google Drive and QR transfers use the same snapshot. It includes th
 - Restoring an enabled privacy screen turns protection on. An existing privacy screen stays on even if the source had it off. You can turn it off in Settings.
 - Earlier backups still restore. If a backup lacks the native appearance settings, the phone keeps its current icon and privacy screen.
 
+## Restoring after a database change
+
+Installed databases, backup files, Google Drive and phone transfers use the same [migration history](../lib/core/database/schema_migrations.dart). The app upgrades installed data in a transaction. For an older backup it reconstructs the original tables in memory, validates the file, then runs the remaining steps before preview. Both merge and full replacement use the upgraded rows. The original file stays unchanged.
+
+An older app rejects files from a newer database schema. Update the receiving app before trying again. An incomplete layout or an unsupported conversion also stops restore before it changes the database.
+
+Transaction photos travel with the database in attachment order. Each JPEG can be up to 192 KiB. The encoded photos count toward the 32 MB backup limit. A merge retains existing transactions and their local photo choices. A full restore replaces them with the backup copies.
+
+### When changing the schema
+
+1. Update the Drift tables and regenerate with `dart run build_runner build`.
+2. Append **one group** of SQL statements to `appMigrations`. Each group increments `schemaVersion` automatically. Leave released groups and [the schema 1 definitions](../lib/core/database/initial_schema.dart) unchanged.
+3. Run `flutter test test/backup_test.dart`. It compares the migration history with a fresh install, restores a [schema 1 file](../test/fixtures/backup_v1.json) and checks both restore modes. Add assertions for any data conversions.
+
+For example, adding an optional wallet nickname would require this group in `appMigrations`.
+
+```dart
+['ALTER TABLE wallets ADD COLUMN nickname TEXT'],
+```
+
+Use one statement per string. Include any backfill in the same group. Steps must work on empty tables as well as existing data because the reader replays earlier steps to reconstruct each file's layout. Keep indexes, views and triggers in `sql_objects.dart`. UangKu rebuilds them after the table changes. When adding a new relationship or changing the identity of a record, check how [merge](../lib/services/backup/backup_merge.dart) remaps its IDs.
+
 ## Google Cloud project
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), select one project for both mobile platforms and enable the Google Drive API.
