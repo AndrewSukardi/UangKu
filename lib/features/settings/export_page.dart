@@ -172,6 +172,7 @@ class _ExportPageState extends ConsumerState<ExportPage> {
                             Text(context.tr('No wallets available'))
                         else ...[
                           PickerChoiceRow(
+                            showSelectionIcon: false,
                             leading: const Icon(PhosphorIconsRegular.wallet),
                             title: Text(context.tr('All wallets')),
                             detail: Text('${selected.length} / ${all.length}'),
@@ -186,6 +187,7 @@ class _ExportPageState extends ConsumerState<ExportPage> {
                           for (final w in items) ...[
                             const SizedBox(height: 6),
                             WalletPickerRow(
+                              showSelectionIcon: false,
                               type: w.type,
                               name: w.name,
                               detail: w.isArchived
@@ -206,6 +208,7 @@ class _ExportPageState extends ConsumerState<ExportPage> {
                         for (final format in ExportFormat.values) ...[
                           const SizedBox(height: 8),
                           PickerChoiceRow(
+                            showSelectionIcon: false,
                             leading: Icon(
                               format == ExportFormat.pdf
                                   ? PhosphorIconsRegular.filePdf

@@ -12,6 +12,7 @@ import 'package:UangKu/widgets/picker_sheet_layout.dart';
 class OptionPickerField<T extends Object> extends StatelessWidget {
   const OptionPickerField({
     super.key,
+    this.showSelectionIcon = true,
     required this.label,
     required this.options,
     required this.value,
@@ -39,6 +40,7 @@ class OptionPickerField<T extends Object> extends StatelessWidget {
   final Widget Function(T)? optionLeading;
   final Map<T, String> optionDescriptions;
   final bool useRootNavigator;
+  final bool showSelectionIcon;
 
   Future<void> _open(BuildContext context) async {
     var query = '';
@@ -70,6 +72,7 @@ class OptionPickerField<T extends Object> extends StatelessWidget {
                       children: [
                         for (final option in matches)
                           PickerChoiceRow(
+                            showSelectionIcon: showSelectionIcon,
                             key: ValueKey(option.key),
                             leading:
                                 optionLeading?.call(option.key) ??

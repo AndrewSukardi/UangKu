@@ -168,6 +168,7 @@ class _WalletHistoryState extends ConsumerState<WalletHistory> {
                 FilterPill(
                   label: flow.label,
                   selected: flow == _flow,
+                  showCheckmark: false,
                   onPressed: () => setState(() => _flow = flow),
                 ),
             ].staggered(),

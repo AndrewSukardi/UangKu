@@ -10,6 +10,7 @@ import 'package:UangKu/features/chart/chart_history.dart';
 import 'package:UangKu/features/chart/chart_transactions.dart';
 import 'package:UangKu/features/wallet/wallet_page.dart';
 import 'package:UangKu/theme/app_theme.dart';
+import 'package:UangKu/widgets/filter_pill.dart';
 import 'package:UangKu/widgets/history_tile.dart';
 import 'package:UangKu/widgets/initial_balance_row.dart';
 
@@ -85,6 +86,12 @@ void main() {
       for (final label in ['Money in', 'Money out', 'All']) {
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
+        final tab = find.widgetWithText(FilterPill, label);
+        expect(tester.widget<FilterPill>(tab).selected, isTrue);
+        expect(
+          find.descendant(of: tab, matching: find.byType(Icon)),
+          findsNothing,
+        );
         expect(opening, label == 'All' ? findsOneWidget : findsNothing);
       }
       await tester.tap(find.text('See all'));

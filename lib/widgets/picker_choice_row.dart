@@ -10,12 +10,13 @@ import 'package:UangKu/widgets/reveal.dart';
 class PickerChoiceRow extends StatelessWidget {
   const PickerChoiceRow({
     super.key,
-    required this.leading,
+    this.leading,
     required this.title,
     required this.onTap,
     this.detail,
     this.selected,
     this.multiSelect = false,
+    this.showSelectionIcon = true,
     this.trailing,
     this.accent,
     this.selectionColors,
@@ -25,10 +26,11 @@ class PickerChoiceRow extends StatelessWidget {
   static const minHeight = AppDimensions.controlHeight + AppDimensions.space8;
   static const inset = AppDimensions.space16;
 
-  final Widget leading, title;
-  final Widget? detail, trailing;
+  final Widget title;
+  final Widget? leading, detail, trailing;
   final bool? selected;
   final bool multiSelect;
+  final bool showSelectionIcon;
   final Color? accent;
   final AppColorPair? selectionColors;
   final VoidCallback onTap;
@@ -37,6 +39,7 @@ class PickerChoiceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final active = selected == true;
+    final glass = context.glass;
     final primary =
         context.theme.extension<ExtraColors>()?.primaryAction ?? colors.primary;
     final selection = active ? selectionColors : null;
@@ -64,23 +67,24 @@ class PickerChoiceRow extends StatelessWidget {
               child: Row(
                 spacing: AppDimensions.space8 + AppDimensions.space4,
                 children: [
-                  Container(
-                    width: iconDiameter,
-                    height: iconDiameter,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: colors.outlineVariant),
-                      color: AppSurface.overlay(colors),
-                    ),
-                    child: IconTheme.merge(
-                      data: IconThemeData(
-                        color: primary,
-                        size: AppDimensions.iconSize,
+                  if (leading case final leading?)
+                    Container(
+                      width: iconDiameter,
+                      height: iconDiameter,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: colors.outlineVariant),
+                        color: glass?.inset ?? AppSurface.overlay(colors),
                       ),
-                      child: leading,
+                      child: IconTheme.merge(
+                        data: IconThemeData(
+                          color: primary,
+                          size: AppDimensions.iconSize,
+                        ),
+                        child: leading,
+                      ),
                     ),
-                  ),
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -102,7 +106,7 @@ class PickerChoiceRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (active || multiSelect)
+                  if (showSelectionIcon && (active || multiSelect))
                     Icon(
                       active
                           ? PhosphorIconsFill.checkCircle
@@ -117,23 +121,34 @@ class PickerChoiceRow extends StatelessWidget {
         ),
       ),
     );
+    final body = trailing == null
+        ? choice
+        : Row(
+            children: [
+              Expanded(child: choice),
+              trailing!,
+              const SizedBox(width: AppDimensions.space8),
+            ],
+          );
+    final shape = RoundedRectangleBorder(
+      borderRadius: AppDimensions.controlRadius,
+      side: BorderSide(color: active ? highlight : colors.outlineVariant),
+    );
+    final selectedColor = selection?.container ?? colors.primaryContainer;
     return Material(
       color: active
-          ? selection?.container ?? colors.primaryContainer
+          ? glass != null && selection != null
+                ? selectedColor.withAlpha(194)
+                : selectedColor
           : colors.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppDimensions.controlRadius,
-        side: BorderSide(color: active ? highlight : colors.outlineVariant),
-      ),
+      shape: shape,
       clipBehavior: Clip.antiAlias,
-      child: trailing == null
-          ? choice
-          : Row(
-              children: [
-                Expanded(child: choice),
-                trailing!,
-                const SizedBox(width: AppDimensions.space8),
-              ],
+      child: glass == null
+          ? body
+          : GlassFinish(
+              shape: shape.copyWith(side: BorderSide.none),
+              rim: active ? highlight : glass.rim,
+              child: body,
             ),
     );
   }

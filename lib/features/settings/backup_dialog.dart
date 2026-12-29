@@ -260,6 +260,7 @@ class _BackupDialogState extends ConsumerState<BackupDialog> {
                 _summary(_snapshot!.counts),
                 if (widget.allowMerge)
                   PickerChoiceRow(
+                    showSelectionIcon: false,
                     leading: const Icon(PhosphorIconsRegular.gitMerge),
                     title: Text(context.tr('Merge')),
                     selected: merging,
@@ -267,6 +268,7 @@ class _BackupDialogState extends ConsumerState<BackupDialog> {
                   ),
                 if (widget.allowMerge)
                   PickerChoiceRow(
+                    showSelectionIcon: false,
                     leading: const Icon(PhosphorIconsRegular.arrowsClockwise),
                     title: Text(context.tr('Fully replace')),
                     selected: !merging,
