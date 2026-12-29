@@ -10,6 +10,7 @@ import 'package:UangKu/core/app_motion.dart';
 import 'package:UangKu/core/providers/app_preferences.dart';
 import 'package:UangKu/core/providers/database_providers.dart';
 import 'package:UangKu/core/providers/local_day.dart';
+import 'package:UangKu/core/providers/notification_providers.dart';
 import 'package:UangKu/core/providers/profile_providers.dart';
 import 'package:UangKu/theme/app_theme.dart';
 import 'package:UangKu/services/app_appearance.dart';
@@ -91,8 +92,13 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
       fireImmediately: true,
     );
     if (NotificationService.supported) {
+      // Remember the phone's schedule even when the inbox has never opened.
+      ref.listenManual(notificationInboxProvider, (_, _) {});
       ref.listenManual(cardAlertsProvider, (_, next) {
-        next.whenData(NotificationService.syncCardAlerts);
+        next.whenData((alerts) async {
+          await NotificationService.syncCardAlerts(alerts);
+          if (mounted) refreshNotifications(ref);
+        });
         if (next.hasError) {
           debugPrint('Could not load card reminders: ${next.error}');
         }

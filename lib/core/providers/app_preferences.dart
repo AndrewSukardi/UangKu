@@ -65,10 +65,12 @@ const portablePreferenceKeys = {
 
 const localBackupKey = 'last_local_backup';
 const cloudBackupKey = 'last_cloud_backup';
+const notificationHistoryKey = 'notification_history';
 const _preferenceKeys = {
   ...portablePreferenceKeys,
   localBackupKey,
   cloudBackupKey,
+  notificationHistoryKey,
 };
 
 final appPreferencesStorageProvider = Provider<SharedPreferencesAsync>(

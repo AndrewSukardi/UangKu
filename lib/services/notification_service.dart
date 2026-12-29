@@ -6,6 +6,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:UangKu/core/database/card_billing.dart';
 
 class NotificationService {
+  static const cardPrefix = 'card-due/';
   static final FlutterLocalNotificationsPlugin plugin =
       FlutterLocalNotificationsPlugin();
 
@@ -67,6 +68,13 @@ class NotificationService {
     return plugin.getActiveNotifications();
   }
 
+  static Future<List<PendingNotificationRequest>> pendingNotifications() async {
+    if (!supported) return const [];
+    await initialize();
+    await _sync;
+    return plugin.pendingNotificationRequests();
+  }
+
   // Serialize changes so an older batch cannot restore paid or disabled alerts.
   static Future<void> _sync = Future.value();
   static Future<void> syncCardAlerts(List<CardAlert> alerts) => _sync = _sync
@@ -78,7 +86,7 @@ class NotificationService {
   static Future<void> _replaceCardAlerts(List<CardAlert> alerts) async {
     if (!supported) return;
     await initialize();
-    const prefix = 'card-due/';
+    const prefix = cardPrefix;
     final pending = await plugin.pendingNotificationRequests();
     final occupied = {for (final p in pending) p.id};
     final other = pending
@@ -103,11 +111,23 @@ class NotificationService {
       final key = request.payload;
       if (key == null || !key.startsWith(prefix)) continue;
       final alert = wanted[key];
-      if (alert != null && request.body == body(alert)) {
+      if (alert != null &&
+          request.body == body(alert) &&
+          request.title == tr('Credit card payment')) {
         wanted.remove(key);
       } else {
         await plugin.cancel(id: request.id);
       }
+    }
+    if (wanted.isEmpty) return;
+    // A delivered request is no longer pending. Reusing its ID can overwrite
+    // a notification still visible on the phone.
+    try {
+      occupied.addAll(
+        (await plugin.getActiveNotifications()).map((a) => a.id).nonNulls,
+      );
+    } catch (error) {
+      debugPrint('Could not check active notification IDs: $error');
     }
     var id = 10000;
     for (final entry in wanted.entries) {

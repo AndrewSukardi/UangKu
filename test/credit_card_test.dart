@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:UangKu/services/notification_service.dart';
+import 'package:UangKu/core/providers/notification_providers.dart';
 import 'package:UangKu/core/database/app_database.dart';
 import 'package:UangKu/features/form_data/transaction_form_data.dart';
 
@@ -91,6 +92,10 @@ void main() {
       switch (call.method) {
         case 'pendingNotificationRequests':
           return pending;
+        case 'getActiveNotifications':
+          return [
+            {'id': 10001, 'title': 'Still visible'},
+          ];
         case 'zonedSchedule':
           pending.add(call.arguments as Map<dynamic, dynamic>);
           schedules++;
@@ -115,8 +120,17 @@ void main() {
     await NotificationService.syncCardAlerts(alerts);
     await NotificationService.syncCardAlerts(alerts);
     expect(schedules, 1);
-    expect(pending.last['id'], 10001);
+    expect(pending.last['id'], 10002);
     expect(pending.last['timeZoneName'], 'Etc/UTC');
+    final inbox = NotificationInbox.reconcile(
+      active: await NotificationService.activeNotifications(),
+      pending: await NotificationService.pendingNotifications(),
+      saved: null,
+      now: now,
+    );
+    expect(inbox.recent.single.title, 'Still visible');
+    expect(inbox.upcoming.first.at, alerts.first.at);
+    expect(inbox.upcoming.first.body, pending.last['body']);
     expect(
       DateTime.parse(
         pending.last['scheduledDateTimeISO8601'] as String,
@@ -125,6 +139,14 @@ void main() {
     );
     await NotificationService.syncCardAlerts([]);
     expect(pending.single['payload'], 'other');
+    final afterPayment = NotificationInbox.reconcile(
+      active: await NotificationService.activeNotifications(),
+      pending: await NotificationService.pendingNotifications(),
+      saved: inbox.encode(),
+      now: now,
+    );
+    expect(afterPayment.upcoming.single.id, 10000);
+    expect(afterPayment.recent.single.title, 'Still visible');
   });
 
   test(
