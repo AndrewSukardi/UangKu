@@ -6,10 +6,6 @@ import 'package:UangKu/core/database/exchange_rates.dart';
 
 enum WalletStep { details }
 
-/// Top-level tabs.
-enum WalletMode { payNow, payLater }
-
-/// Sub-category inside "Pay Now".
 enum WalletKind {
   cash(WalletType.cash),
   bank(WalletType.bank),
@@ -47,7 +43,6 @@ Color walletDisplayColor(WalletWithIcon item) =>
     walletColorFromHex(walletDefaultColorHex(item.wallet.type, item.bank))!;
 
 class WalletFormData extends ChangeNotifier {
-  WalletMode mode = WalletMode.payNow;
   WalletKind kind = WalletKind.cash;
 
   String currency;
@@ -166,15 +161,6 @@ class WalletFormData extends ChangeNotifier {
       : isCredit
       ? tr('Issuing bank')
       : tr('Bank provider');
-
-  String get bankHint => isEWallet ? tr('Select e-wallet') : tr('Select bank');
-
-  void setMode(WalletMode m) {
-    if (mode == m) return;
-    mode = m;
-    _clearBank(); // credit cards and debit use different provider lists
-    notifyListeners();
-  }
 
   void setKind(WalletKind k) {
     if (kind == k) return;

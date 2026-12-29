@@ -17,30 +17,6 @@ int rescaleMinorAmount(int amount, int fromUnit, int toUnit, int maxAmount) {
   return (scaled > limit ? limit : scaled).toInt();
 }
 
-final _exchangeRate = RegExp(r'^(\d+)(?:[.,](\d+))?$');
-
-/// Converts source minor units at a positive destination-per-source rate.
-int? convertMinorAmount(
-  int amount,
-  int sourceUnit,
-  int destinationUnit,
-  String rate,
-) {
-  final match = _exchangeRate.firstMatch(rate.trim());
-  if (match == null || amount <= 0) return null;
-  final fraction = match[2] ?? '';
-  final rateDigits = BigInt.parse('${match[1]}$fraction');
-  if (rateDigits == BigInt.zero) return null;
-
-  final ten = BigInt.from(10);
-  final divisor = ten.pow(sourceUnit + fraction.length);
-  final product = BigInt.from(amount) * rateDigits * ten.pow(destinationUnit);
-  final converted = int.tryParse(
-    ((product + divisor ~/ BigInt.two) ~/ divisor).toString(),
-  );
-  return converted != null && converted > 0 ? converted : null;
-}
-
 String formatMinorAmount(int minor, int minorUnit, {bool grouping = true}) =>
     _formatMinorDigits(minor.toString(), minorUnit, grouping: grouping);
 
