@@ -383,6 +383,8 @@ class TransactionFormData extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setReceiptAmount(int minor) => amount.value = minor;
+
   void setType(TxType newType) {
     if (loanAction != null || isCardPayment) return;
     _setType(newType);

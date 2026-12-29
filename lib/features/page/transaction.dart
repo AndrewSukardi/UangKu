@@ -1,4 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:UangKu/l10n/app_language.dart';
+import 'package:UangKu/features/page/receipt_review.dart';
+import 'package:UangKu/features/page/transaction_camera.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
+import 'package:UangKu/services/receipt_scanner.dart';
+import 'package:UangKu/services/transaction_photo.dart';
+import 'package:UangKu/widgets/transaction_photo.dart';
 import 'package:UangKu/features/wallet/wallet_guard.dart';
 import 'package:UangKu/theme/app_theme.dart';
 import 'package:UangKu/theme/theme_extensions.dart';
@@ -155,6 +163,147 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
     text: _form.description,
   );
   final _expandedDescriptions = <TransactionFormData>{};
+  bool _pickingPhoto = false;
+  bool _scanning = false;
+
+  bool get _canScan =>
+      !_editing &&
+      _form.type == TxType.expense &&
+      _form.loanAction == null &&
+      !_form.installmentActive &&
+      ref.read(receiptReaderProvider) != null;
+
+  Future<void> _reviewScan(TransactionFormData form, String? text) async {
+    if (!mounted || _form != form || !_canScan) return;
+    if (text == null || text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            text == null
+                ? context.tr('Could not scan receipt. Try another photo.')
+                : context.tr('No text found. Try a clearer photo.'),
+          ),
+        ),
+      );
+      return;
+    }
+    final categories = ref.read(categoriesProvider(CategoryType.expense)).value;
+    await reviewReceipt(
+      context,
+      text: text.trim(),
+      form: form,
+      categories: categories?.map((item) => item.category) ?? const [],
+      timeFormat: ref.read(timeFormatProvider),
+    );
+  }
+
+  Future<void> _scanAttached(List<Uint8List> photos) async {
+    if (_pickingPhoto || _scanning || !_canScan) return;
+    final form = _form;
+    FocusScope.of(context).unfocus();
+    form.activePad.done();
+    setState(() => _scanning = true);
+    final reader = ref.read(receiptReaderProvider)!;
+    final pages = <String>[];
+    try {
+      for (final jpeg in photos) {
+        if (!mounted || _form != form) return;
+        try {
+          pages.add(await readAttachedReceipt(jpeg, reader));
+        } catch (_) {
+          // Keep scanning the other attachments if one page fails.
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+    await _reviewScan(form, pages.isEmpty ? null : pages.join('\n'));
+  }
+
+  Future<void> _pickPhoto(List<Uint8List> current, {int? replace}) async {
+    if (_pickingPhoto || _scanning) return;
+    final remaining = replace == null
+        ? ref.read(transactionPhotoLimitProvider) - current.length
+        : 1;
+    if (remaining <= 0) return;
+    final form = _form;
+    FocusScope.of(context).unfocus();
+    form.activePad.done();
+    final choice = await choosePhotoSource(context, canScan: _canScan);
+    if (!mounted || choice == null) return;
+    final reader = choice.scan ? ref.read(receiptReaderProvider) : null;
+    setState(() {
+      _pickingPhoto = true;
+      _scanning = reader != null;
+    });
+    String? text;
+    try {
+      Future<void> scan(String path) async {
+        try {
+          final page = await reader!(path);
+          text = text == null ? page : '$text\n$page';
+        } catch (_) {
+          // A recognition failure should not discard a usable photo.
+        }
+      }
+
+      final onOriginal = reader == null ? null : scan;
+      final List<Uint8List> added;
+      if (choice.source == ImageSource.camera && TransactionCamera.supported) {
+        final camera = await TransactionCamera.open(
+          context,
+          maxPhotos: remaining,
+          reader: reader,
+        );
+        if (!mounted || camera == null) return;
+        added = camera.photos;
+        text = camera.text;
+      } else if (choice.source == ImageSource.gallery &&
+          remaining > 1 &&
+          TransactionCamera.supported) {
+        added = await pickGalleryPhotos(
+          limit: remaining,
+          onOriginal: onOriginal,
+        );
+      } else {
+        final jpeg = await ref.read(photoPickerProvider)(
+          choice.source,
+          onOriginal: onOriginal,
+        );
+        added = [?jpeg];
+      }
+      if (!mounted || _form != form || added.isEmpty) return;
+      if (replace == null) {
+        form.setPhotos([...current, ...added]);
+      } else {
+        form.setPhotos([...current]..[replace] = added.single);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is PhotoLimitExceeded
+                  ? context.tr('Choose up to {0} more photos.', [remaining])
+                  : context.tr(
+                      'Could not attach photo. Check permissions or try another image.',
+                    ),
+            ),
+          ),
+        );
+      }
+      return;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pickingPhoto = false;
+          _scanning = false;
+        });
+      }
+    }
+    if (reader != null) await _reviewScan(form, text);
+  }
+
   bool get _descriptionVisible =>
       _expandedDescriptions.contains(_form) ||
       _descriptionController.text.isNotEmpty;
@@ -311,6 +460,12 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
   Widget build(BuildContext context) {
     final form = _form;
     final loanAction = widget._loanAction;
+    final photoLimit = ref.watch(transactionPhotoLimitProvider);
+    final savedPhotos = widget._edit == null
+        ? null
+        : ref.watch(transactionPhotosProvider(widget._edit!.entry.tx.id));
+    List<Uint8List> attachments() =>
+        form.photoChanged ? form.photos : savedPhotos?.value ?? const [];
     final editingLoan =
         form is TransactionEditFormData &&
         (form.editLoan || form.entry.loanKind != null);
@@ -353,6 +508,8 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
           : null,
       listenable: _merged,
       isValid: () =>
+          !_pickingPhoto &&
+          !_scanning &&
           form.isFormValid &&
           (!payment ||
               (wallets?.any(
@@ -428,6 +585,39 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
             showDescription: _descriptionVisible,
             onRemoveDescription: _removeDescription,
           ),
+          ListenableBuilder(
+            listenable: form,
+            builder: (context, _) {
+              final photos = attachments();
+              return Collapse(
+                visible: photos.isNotEmpty || _pickingPhoto,
+                scrollIntoViewOnShow: true,
+                padding: const EdgeInsets.only(top: AppDimensions.space16),
+                builder: (_) => _scanning
+                    ? Column(
+                        spacing: AppDimensions.space8,
+                        children: [
+                          Text(context.tr('Scanning receipt…')),
+                          const LinearProgressIndicator(),
+                        ],
+                      )
+                    : _pickingPhoto
+                    ? const LinearProgressIndicator()
+                    : PhotoAttachments(
+                        photos: photos,
+                        limitReached: photos.length >= photoLimit,
+                        onAdd: () => _pickPhoto(photos),
+                        onClear: _editing
+                            ? null
+                            : () => form.setPhotos(const []),
+                        onReplace: (index) =>
+                            _pickPhoto(attachments(), replace: index),
+                        onChanged: form.setPhotos,
+                        onScan: _canScan ? _scanAttached : null,
+                      ),
+              );
+            },
+          ),
         ],
       ),
       optionalActions: ListenableBuilder(
@@ -450,6 +640,17 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
                 onPressed: () =>
                     setState(() => _expandedDescriptions.add(form)),
               ),
+            if (!_pickingPhoto &&
+                !_scanning &&
+                !form.installmentActive &&
+                attachments().isEmpty)
+              OptionalAction(
+                label: 'photo',
+                icon: PhosphorIconsBold.camera,
+                onPressed: savedPhotos != null && !savedPhotos.hasValue
+                    ? null
+                    : () => _pickPhoto(attachments()),
+              ),
             if (!_editing && form.canRepeat && !form.repeat)
               OptionalAction(
                 label: 'repeat',
@@ -462,7 +663,11 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
                 icon: PhosphorIconsBold.receipt,
                 onPressed: () => form.setUseFee(true),
               ),
-            if (!_editing && form.canInstallment && !form.useInstallment)
+            if (!_editing &&
+                form.canInstallment &&
+                !form.useInstallment &&
+                form.photos.isEmpty &&
+                !_pickingPhoto)
               OptionalAction(
                 label: 'installments',
                 icon: PhosphorIconsBold.calendarDots,

@@ -115,6 +115,19 @@ class TransactionEditFormData extends TransactionFormData {
     amount.value = parseAmount(_sourceInput!.text, source) ?? 0;
   }
 
+  @override
+  void setReceiptAmount(int minor) {
+    if (_sourceInput == null) {
+      super.setReceiptAmount(minor);
+    } else {
+      _sourceInput!.text = formatMinorAmount(
+        minor,
+        source.minorUnit,
+        grouping: false,
+      );
+    }
+  }
+
   int? get receivedMinor => receivedInput == null
       ? null
       : parseAmount(receivedInput!.text, destination ?? source);
