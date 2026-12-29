@@ -33,9 +33,8 @@ Future<LaunchArtwork?> loadLaunchArtwork() async {
     } else {
       final dpr = dispatcher.implicitView?.devicePixelRatio ?? 1;
       scale = dpr.ceil().clamp(1, 4).toDouble();
-      final theme = dispatcher.platformBrightness.name;
       final data = await rootBundle.load(
-        'web/splash/img/$theme-${scale.toInt()}x.png',
+        'web/splash/img/light-${scale.toInt()}x.png',
       );
       png = Uint8List.sublistView(data);
     }

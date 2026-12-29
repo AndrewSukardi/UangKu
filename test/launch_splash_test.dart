@@ -23,6 +23,24 @@ void main() {
 
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
+  testWidgets(
+    'desktop launch artwork loads in both themes',
+    (tester) async {
+      final dispatcher = tester.binding.platformDispatcher;
+      addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+      for (final brightness in Brightness.values) {
+        dispatcher.platformBrightnessTestValue = brightness;
+        final art = await tester.runAsync(loadLaunchArtwork);
+        expect(art, isNotNull);
+        expect(art!.dimension, closeTo(160, 1));
+        art.image.dispose();
+      }
+    },
+    variant: const TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.windows,
+    }),
+  );
+
   test('native launch sizes preserve the generated PNG rounding', () async {
     for (final (density, scale, pixels) in [
       ('mdpi', 1.0, 160),
@@ -33,9 +51,8 @@ void main() {
     ]) {
       final dir = 'android/app/src/main/res/drawable-$density';
       for (final system in [false, true]) {
-        final name = system ? 'android12splash' : 'splash';
         mockArtwork(
-          File('$dir/$name.png').readAsBytesSync(),
+          File('$dir/splash.png').readAsBytesSync(),
           scale,
           systemSplash: system,
         );
@@ -122,7 +139,7 @@ void main() {
     tester,
   ) async {
     final png = File(
-      'android/app/src/main/res/drawable-hdpi/android12splash.png',
+      'android/app/src/main/res/drawable-hdpi/splash.png',
     ).readAsBytesSync();
     mockArtwork(png, 1.5, systemSplash: true);
     final art = await tester.runAsync(loadLaunchArtwork);

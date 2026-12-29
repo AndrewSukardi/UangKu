@@ -109,9 +109,8 @@ class MainActivity : FlutterActivity() {
                     "getLaunchArtwork" -> {
                         // Let Resources resolve the same density and night mode as LaunchTheme.
                         val systemSplash = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        val id = if (systemSplash) R.drawable.android12splash else R.drawable.splash
                         val value = TypedValue()
-                        val png = resources.openRawResource(id, value).use { it.readBytes() }
+                        val png = resources.openRawResource(R.drawable.splash, value).use { it.readBytes() }
                         result.success(mapOf(
                             "png" to png,
                             "scale" to value.density / 160.0,
