@@ -83,12 +83,7 @@ Future<LauncherIcon?> readLauncherIcon() async {
   }
   try {
     final name = await _channel.invokeMethod<String>('getIcon');
-    return switch (name) {
-      'white' => LauncherIcon.white,
-      'aqua' => LauncherIcon.aqua,
-      'midnight' => LauncherIcon.midnight,
-      _ => null,
-    };
+    return LauncherIcon.values.asNameMap()[name];
   } on MissingPluginException {
     return null;
   }

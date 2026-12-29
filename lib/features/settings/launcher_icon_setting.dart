@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import 'package:UangKu/widgets/reveal.dart';
-import 'package:UangKu/core/app_motion.dart';
+import 'package:UangKu/widgets/picker_sheet.dart';
 import 'package:UangKu/services/app_appearance.dart';
 import 'package:UangKu/theme/app_dimensions.dart';
 import 'package:UangKu/widgets/app_snack_bar.dart';
@@ -31,47 +30,49 @@ class _LauncherIconSettingState extends ConsumerState<LauncherIconSetting> {
 
   Future<void> _choose(LauncherIcon current) async {
     var preview = current;
-    final picked = await showDialog<LauncherIcon>(
+    final picked = await showPickerSheet<LauncherIcon>(
       context: context,
-      animationStyle: AppMotion.sheet(context),
       builder: (context) => StatefulBuilder(
-        builder: (context, setPreviewState) => AlertDialog(
-          title: Row(
-            children: [
-              Expanded(child: Text(context.tr('App icon'))),
-              PickerCloseButton(),
-            ],
-          ),
-          scrollable: true,
-          contentPadding: AppDimensions.dialogHorizontalPadding.copyWith(
-            top: AppDimensions.space8,
-            bottom: AppDimensions.space8,
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: AppDimensions.space8,
-            children: [
-              for (final icon in LauncherIcon.values)
-                PickerChoiceRow(
-                  selected: preview == icon,
-                  leading: _IconPreview(icon),
-                  title: Text(icon.label),
-                  onTap: () => setPreviewState(() => preview = icon),
+        builder: (context, setPreviewState) => PickerSheetBody(
+          title: context.tr('App icon'),
+          footer: Padding(
+            padding: AppDimensions.formHorizontalPadding.copyWith(
+              bottom: AppDimensions.space16,
+            ),
+            child: Row(
+              spacing: AppDimensions.space8,
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(context.tr('Cancel')),
+                  ),
                 ),
-            ].staggered(),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: preview == current
+                        ? null
+                        : () => Navigator.pop(context, preview),
+                    child: Text(context.tr('Apply')),
+                  ),
+                ),
+              ],
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(context.tr('Cancel')),
-            ),
-            FilledButton(
-              onPressed: preview == current
-                  ? null
-                  : () => Navigator.pop(context, preview),
-              child: Text(context.tr('Apply')),
-            ),
-          ],
+          child: PickerChoiceList(
+            hasFooter: true,
+            itemCount: LauncherIcon.values.length,
+            itemBuilder: (context, index) {
+              final icon = LauncherIcon.values[index];
+              return PickerChoiceRow(
+                showSelectionIcon: false,
+                selected: preview == icon,
+                leading: _IconPreview(icon),
+                title: Text(icon.label),
+                onTap: () => setPreviewState(() => preview = icon),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -122,14 +123,18 @@ class _IconPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const size = 44.0;
+    final preview = switch (style) {
+      LauncherIcon.aqua => 'assets/images/icon_preview.png',
+      LauncherIcon.white || LauncherIcon.midnight => null,
+    };
     return ClipRRect(
       borderRadius: const BorderRadius.all(Radius.circular(11)),
       child: SizedBox.square(
         dimension: size,
         child: ColoredBox(
           color: style.background,
-          child: style == LauncherIcon.aqua
-              ? Image.asset('assets/images/icon_preview.png', cacheWidth: 132)
+          child: preview != null
+              ? Image.asset(preview, cacheWidth: 132)
               : OverflowBox(
                   minWidth: size * 1.55,
                   maxWidth: size * 1.55,

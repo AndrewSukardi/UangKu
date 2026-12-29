@@ -52,6 +52,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The old alias may be the only enabled launcher after an upgrade.
+        if (isIconEnabled("glass")) setLauncherIcon("aqua")
         applyPrivacy(privacyPreferences.getBoolean("enabled", false))
     }
 
@@ -82,6 +84,7 @@ class MainActivity : FlutterActivity() {
             // Preserve the enabled launcher alias across upgrades from Lavender.
             "white" to ComponentName(this, "com.andrew.uangku.LauncherLavender"),
             "midnight" to ComponentName(this, "com.andrew.uangku.LauncherMidnight"),
+            "glass" to ComponentName(this, "com.andrew.uangku.LauncherGlass"),
         )
     }
 
@@ -130,7 +133,7 @@ class MainActivity : FlutterActivity() {
                     "getIcon" -> result.success(launcherComponents.keys.firstOrNull(::isIconEnabled))
                     "setIcon" -> {
                         val icon = call.arguments as? String
-                        if (icon == null || icon !in launcherComponents) {
+                        if (icon == null || icon == "glass" || icon !in launcherComponents) {
                             result.error("invalid_icon", "Unknown launcher icon", null)
                         } else {
                             setLauncherIcon(icon)

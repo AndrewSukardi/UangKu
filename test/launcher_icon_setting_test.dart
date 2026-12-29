@@ -2,11 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:UangKu/services/app_appearance.dart';
+import 'package:UangKu/services/backup/backup_appearance.dart';
 
 import 'package:UangKu/features/settings/launcher_icon_setting.dart';
 import 'package:UangKu/widgets/picker_choice_row.dart';
 
 void main() {
+  test('old Glass icon backups restore Aqua and preserve privacy', () {
+    final restored = BackupAppearance.parse({'icon': 'glass', 'privacy': true});
+    expect(restored.icon, LauncherIcon.aqua);
+    expect(restored.privacy, isTrue);
+  });
+
   testWidgets('previews launcher colors before applying a native icon change', (
     tester,
   ) async {
@@ -37,11 +46,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(BottomSheet),
         matching: find.byType(Image),
       ),
       findsNWidgets(3),
     );
+    expect(find.byIcon(PhosphorIconsFill.checkCircle), findsNothing);
     final choices = tester.widgetList<PickerChoiceRow>(
       find.byType(PickerChoiceRow),
     );

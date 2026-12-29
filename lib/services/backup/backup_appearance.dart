@@ -18,7 +18,7 @@ class BackupAppearance {
   factory BackupAppearance.parse(Object? data) {
     if (data == null) return const BackupAppearance();
     if (data is! Map) throw const FormatException();
-    final icon = data['icon'];
+    final icon = data['icon'] == 'glass' ? 'aqua' : data['icon'];
     final privacy = data['privacy'];
     if (privacy != null && privacy is! bool) throw const FormatException();
     return BackupAppearance(
