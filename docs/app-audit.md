@@ -1,5 +1,32 @@
 # UangKu performance and unused component audit
 
+## 0.0.2 build 4 cleanup
+
+**29 December 2026**
+
+The existing ARM64 APK and the rebuilt APK both report version 0.0.2 and Android version code 2004. The APK shrank by **588,512 bytes (1.11%)**. The main savings came from removing duplicate Android resources. Flutter had already removed most unused Dart code during compilation.
+
+| ARM64 release | Before | After |
+| --- | ---: | ---: |
+| APK size in bytes | 53,240,884 | 52,652,372 |
+| Compressed Android resources under `res/` in bytes | 1,438,459 | 855,539 |
+| PNG files under `res/` | 167 | 152 |
+| Compiled Dart library in bytes | 13,566,864 | 13,566,864 |
+
+Flutter analysis passed across the app, tests and tools. All 261 existing tests passed, then the five splash tests passed with the new desktop case included. The ARM64 APK passed ZIP integrity checks. Android resource inspection confirmed that the notification alias points to the monochrome icon. The build uses the existing debug signing key. The iOS catalog and web asset references were checked locally. Device startup and notification delivery were not measured.
+
+The import audit covered the app, tests, project tools and generated Dart files. Seven files had no callers. All eight production forms already used the same top bar, so removing the alternative header also made the old step sheet redundant. The cleanup removed those eight files, 16 unused Riverpod providers, obsolete form and calculator code, and unused data access methods and converters. The database schema, migrations and stored values are unchanged by this cleanup.
+
+The Android build now uses one splash image per density for both themes and both launch paths. The launch and privacy layouts share those resources and still resolve different day and night backgrounds. The iOS asset catalog and web splash also share identical foreground images across themes. Android notifications use a retained resource alias for the existing monochrome artwork because the plugin looks up the icon by name.
+
+The app still uses both scanners, avatar sets, statement fonts and the Glass Dark shader. The native cryptography plugin registers automatically and Flutter's adaptive controls use Cupertino glyphs. Keep those dependencies when checking direct import counts. The Quick Add sheet remains covered by tests even though the main navigation opens the transaction form directly.
+
+When regenerating splash resources, check for duplicate Android 12 and night images. Verify that both Android 12 theme files and the native launch artwork loader still use the same drawable. If an incremental Android build loses background resources, refresh the resource tasks from the Android directory before rebuilding.
+
+```powershell
+.\gradlew.bat :app:packageReleaseResources --rerun :app:mergeReleaseResources --rerun -Ptarget-platform=android-arm64 -Psplit-per-abi=true
+```
+
 **27 December 2026 · Android ARM64 size baseline · Windows Flutter tests**
 
 ## Optimization results
