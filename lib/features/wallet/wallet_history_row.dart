@@ -152,7 +152,7 @@ class _WalletHistoryRowState extends ConsumerState<WalletHistoryRow> {
       final saved = await runWalletAction(
         context,
         dao.attachedDatabase,
-        {tx.walletId, ?tx.toWalletId},
+        {entry.wallet.id, ?tx.toWalletId},
         () async {
           if (action == _Action.duplicate) {
             await dao.duplicateEntry(id);
@@ -248,7 +248,7 @@ class _WalletHistoryRowState extends ConsumerState<WalletHistoryRow> {
         (_incoming ? context.tr('Income') : context.tr('Expense'));
 
     return ColoredBox(
-      color: context.colors.surface,
+      color: context.glass?.inset ?? context.colors.surface,
       child: HistoryTransactionRow(
         entry: entry,
         walletId: widget.walletId,

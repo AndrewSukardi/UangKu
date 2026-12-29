@@ -14,6 +14,8 @@ import 'package:UangKu/core/providers/app_preferences.dart';
 import 'package:UangKu/core/providers/database_providers.dart';
 import 'package:UangKu/features/chart/chart_transactions.dart';
 import 'package:UangKu/features/form_data/transaction_form_data.dart';
+import 'package:UangKu/features/form_data/transaction_edit_form_data.dart';
+import 'package:UangKu/widgets/wallet_picker_field.dart';
 import 'package:UangKu/features/page/loan_repayment.dart';
 import 'package:UangKu/features/page/transaction.dart';
 import 'package:UangKu/features/sheet/action_sheet.dart';
@@ -88,6 +90,7 @@ void main() {
 
     Finder choice(String label) => find.widgetWithText(ChoiceTile, label);
     Future<void> selectLoanAction(String label) async {
+      await tester.ensureVisible(choice(label));
       await tester.tap(choice(label));
       await tester.pumpAndSettle();
       expect(tester.widget<ChoiceTile>(choice(label)).selected, isTrue);
@@ -112,6 +115,16 @@ void main() {
     );
     expect(find.byType(CategoryPickerField), findsNothing);
     expect(find.byTooltip('Bookmarks'), findsNothing);
+    expect(find.byType(WalletPickerField), findsNothing);
+    await tester.ensureVisible(find.byTooltip('Add wallet'));
+    await tester.tap(find.byTooltip('Add wallet'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletPickerField), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Remove wallet'));
+    await tester.tap(find.byTooltip('Remove wallet'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletPickerField), findsNothing);
+    await tester.ensureVisible(contact);
     await tester.tap(contact);
     await tester.pumpAndSettle();
     expect(
@@ -378,6 +391,14 @@ void main() {
     await tester.tap(find.text('Collect all'));
     await tester.pumpAndSettle();
     expect(find.text('Collect all repayments'), findsOneWidget);
+    // Explicitly fund the wallet used by the later debt deletion.
+    await tester.tap(find.byTooltip('Add wallet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select a wallet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cash'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Record collection'));
     await tester.tap(find.text('Record collection'));
     await tester.pumpAndSettle();
     expect(find.text('Outstanding'), findsNothing);
@@ -460,7 +481,10 @@ void main() {
       ),
       'Dina Putri',
     );
-    await tester.tap(find.text('Save changes'));
+    final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
+    await tester.ensureVisible(saveChanges);
+    await tester.pumpAndSettle();
+    await tester.tap(saveChanges);
     await tester.pumpAndSettle();
     expect(find.text('Dina Putri'), findsOneWidget);
 
@@ -513,6 +537,72 @@ void main() {
       'Receivable',
     ),
   ]) {
+    test(
+      '${kind.sql} can be opened, edited and partially repaid without a wallet',
+      () async {
+        final db = AppDatabase(NativeDatabase.memory());
+        addTearDown(db.close);
+        final dao = db.transactionsDao;
+        final currencies = {
+          for (final c in await db.select(db.currencies).get()) c.code: c,
+        };
+        Currency? lookup(String? code) => currencies[code];
+        final form =
+            TransactionFormData(
+                loanAction: action,
+                defaultLoanCurrency: 'USD',
+                currencyFor: lookup,
+              )
+              ..setCounterparty('Dina')
+              ..amount.value = 1250;
+        addTearDown(form.dispose);
+        expect(form.showWallet, isFalse);
+        expect(form.isFormValid, isTrue);
+        final planId = await form.save(dao, db.plansDao);
+        final opening = (await dao.getLoanDisbursements(planId)).single;
+        expect(opening.wallet, isNull);
+        expect(opening.plan!.currency, 'USD');
+        expect(opening.plan!.walletId, isNull);
+        expect(opening.tx.type, type);
+        final edit = TransactionEditFormData(
+          opening,
+          currencies['USD']!,
+          null,
+          editLoan: true,
+        )..setReceiptAmount(1350);
+        addTearDown(edit.dispose);
+        await edit.save(dao, db.plansDao);
+        expect(await dao.planOutstanding(planId), 1350);
+        final pay = TransactionFormData(
+          loanAction: repayment,
+          currencyFor: lookup,
+        )..setRepayment((await dao.watchOpenPlans(kind).first).single);
+        addTearDown(pay.dispose);
+        expect(pay.sourceMinorUnit, 2);
+        expect(pay.amount.value, 1350);
+        expect(pay.showWallet, isFalse);
+        pay.amount.value = 350;
+        final id = await pay.save(dao, db.plansDao);
+        final payment = await dao.getEntry(id);
+        expect(payment!.type, paymentType);
+        expect(payment.walletId, isNull);
+        expect(await dao.planOutstanding(planId), 1000);
+        final history = await dao.planEntries(planId).get();
+        expect(history, hasLength(2));
+        expect(history.map((e) => e.wallet), everyElement(isNull));
+        expect(await db.plansDao.watchLoanWallets().first, isEmpty);
+        expect(await dao.watchTransactions(includeLoans: true).first, isEmpty);
+        expect(await db.select(db.wallets).get(), isEmpty);
+        await db.plansDao.recordLoanRepayments(
+          kind: kind,
+          amounts: {planId: 1000},
+          occurredAt: DateTime.now(),
+          settleAll: true,
+        );
+        expect(await dao.planOutstanding(planId), 0);
+      },
+    );
+
     test('${kind.sql} is recorded and repaid through its plan', () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
@@ -586,6 +676,47 @@ void main() {
       expect(entry?.planId, isNull);
     });
   }
+
+  test(
+    'adding and removing a loan wallet changes only its wallet posting',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final dao = db.transactionsDao;
+      final wallet = await createCashWallet(db);
+      final currency = await (db.select(
+        db.currencies,
+      )..where((c) => c.code.equals(wallet.currency))).getSingle();
+      final planId = await dao.borrowMoney(
+        counterparty: 'Dina',
+        currency: wallet.currency,
+        amountMinor: 5000,
+        occurredAt: DateTime(2026, 1, 1),
+      );
+      for (final link in [true, false]) {
+        final entry = (await dao.getLoanDisbursements(planId)).single;
+        final edit = TransactionEditFormData(
+          entry,
+          currency,
+          null,
+          editLoan: true,
+        );
+        addTearDown(edit.dispose);
+        edit.setShowWallet(link);
+        if (link) edit.setWallet(wallet.id, wallet.type, wallet.currency);
+        await edit.save(dao, db.plansDao);
+        expect(await dao.planOutstanding(planId), 5000);
+        expect(
+          (await db.walletsDao.getWalletBalance(wallet.id))!.balanceMinor,
+          link ? 5000 : 0,
+        );
+        expect(
+          (await db.select(db.paymentPlans).getSingle()).walletId,
+          link ? wallet.id : null,
+        );
+      }
+    },
+  );
 
   testWidgets('history and details show the direction of each repayment', (
     tester,
@@ -721,6 +852,23 @@ void main() {
     );
     await tester.tap(find.text('Open repayment'));
     await tester.pumpAndSettle();
+    expect(find.byType(WalletPickerField), findsNothing);
+    await tester.tap(find.byTooltip('Add wallet'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<WalletPickerField>(find.byType(WalletPickerField))
+          .selectedId,
+      isNull,
+    );
+    await tester.tap(find.text('Select a wallet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dollars'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dollars'), findsOneWidget);
+    await tester.tap(find.byTooltip('Remove wallet'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WalletPickerField), findsNothing);
     final amount = find.descendant(
       of: find.byKey(const ValueKey('repayment-amount')),
       matching: find.byType(TextField),
@@ -744,6 +892,13 @@ void main() {
         () => db.transactionsDao.planOutstanding(loan.plan.id),
       ),
       325,
+    );
+    final entries = await tester.runAsync(
+      () => db.select(db.transactions).get(),
+    );
+    expect(
+      entries!.singleWhere((tx) => tx.planPaymentId != null).walletId,
+      isNull,
     );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

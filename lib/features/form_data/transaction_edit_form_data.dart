@@ -17,13 +17,14 @@ class TransactionEditFormData extends TransactionFormData {
     this.destination, {
     this.editLoan = false,
   }) : super(
+         defaultLoanCurrency: source.code,
          currencyFor: (code) => code == source.code ? source : destination,
        ) {
     final tx = entry.tx;
     type = tx.type;
     walletId = tx.walletId;
-    walletType = entry.wallet.type;
-    walletCurrency = entry.wallet.currency;
+    walletType = entry.wallet?.type;
+    walletCurrency = source.code;
     transferToWalletId = tx.toWalletId;
     transferToType = entry.toWallet?.type;
     transferToCurrency = entry.toWallet?.currency;
@@ -55,7 +56,9 @@ class TransactionEditFormData extends TransactionFormData {
     }
   }
 
-  final TransactionListItem entry;
+  final TransactionDetails<Wallet?> entry;
+  @override
+  bool get walletOptional => entry.loanKind != null;
   final Currency source;
   final Currency? destination;
   final bool editLoan;
@@ -142,7 +145,7 @@ class TransactionEditFormData extends TransactionFormData {
     final tx = entry.tx;
     final changes = TransactionsCompanion(
       amountMinor: Value(amount.value),
-      walletId: Value(walletId!),
+      walletId: Value(walletId),
       toWalletId: Value(transferToWalletId),
       categoryId: Value(categoryId),
       feeMinor: type == TxType.transfer

@@ -18,7 +18,7 @@ class HistoryTransactionRow extends StatelessWidget {
     this.received,
   });
 
-  final TransactionListItem entry;
+  final TransactionDetails<Wallet?> entry;
   final int? walletId;
   final String title;
   final String detail;
@@ -42,7 +42,7 @@ class HistoryTransactionRow extends StatelessWidget {
       ),
       title: title,
       detail: Text(
-        detail == title ? entry.wallet.name : detail,
+        detail == title ? entry.walletName : detail,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

@@ -134,6 +134,7 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
     )..selectCard(payment.card.id, payment.currency, payment.paymentDueMinor),
     _ => TransactionFormData(
       loanAction: widget._loanAction,
+      defaultLoanCurrency: _defaultCurrency,
       currencyFor: _currencyFor,
     ),
   };
@@ -217,11 +218,18 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
       ?.where((currency) => currency.code == code)
       .firstOrNull;
 
+  String get _defaultCurrency =>
+      ref.read(settingProvider(defaultCurrencyKey)) ?? 'IDR';
+
   TransactionFormData _loanDraft(LoanAction action) {
     if (widget._loanAction?.kind == action.kind) return _initialForm;
     return _loanDrafts.putIfAbsent(
       action.kind,
-      () => TransactionFormData(loanAction: action, currencyFor: _currencyFor),
+      () => TransactionFormData(
+        loanAction: action,
+        defaultLoanCurrency: _defaultCurrency,
+        currencyFor: _currencyFor,
+      ),
     );
   }
 
@@ -321,7 +329,7 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
         }
       });
     }
-    if (payment) ref.watch(currenciesProvider);
+    if (payment || form.walletOptional) ref.watch(currenciesProvider);
     return FormPageScaffold<void>(
       title: widget._edit?.loan == true
           ? context.tr('Edit loan')
@@ -356,6 +364,7 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
       confirmSave: () async {
         form.activePad.done();
         return _editing ||
+            form.walletId == null ||
             form.type != TxType.expense ||
             await confirmBudgetOverrun(context, ref, form);
       },
@@ -363,7 +372,7 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
         context,
         ref.read(appDatabaseProvider),
         {
-          form.walletId!,
+          ?form.walletId,
           ?widget._edit?.entry.tx.walletId,
           ?widget._edit?.entry.tx.toWalletId,
         },
@@ -428,6 +437,12 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
           spacing: AppDimensions.space16,
           runSpacing: AppDimensions.space8,
           children: [
+            if (!form.showWallet)
+              OptionalAction(
+                label: 'wallet',
+                icon: PhosphorIconsBold.wallet,
+                onPressed: () => form.setShowWallet(true),
+              ),
             if (!_descriptionVisible)
               OptionalAction(
                 label: 'description',
@@ -709,6 +724,9 @@ class _CategoryDetailsStepState extends ConsumerState<CategoryDetailsStep> {
       } else if (otherCurrency != null && w.currency != otherCurrency) {
         error = tr('Choose a wallet in {0}.', [otherCurrency]);
       }
+    } else if (_form.repaymentCurrency case final code?
+        when code != w.currency) {
+      error = tr('Choose a wallet in {0}.', [code]);
     } else if (isCredit && (destination || !_form.allowsCreditWallet)) {
       error = tr("A credit card can't be used here.");
     }
@@ -800,10 +818,16 @@ class _CategoryDetailsStepState extends ConsumerState<CategoryDetailsStep> {
     );
   }
 
-  Widget _optionalSection() {
+  Widget _optionalSection(WalletPickerField wallet) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Collapse(
+          visible: _form.walletOptional && _form.showWallet,
+          scrollIntoViewOnShow: true,
+          padding: _gap,
+          builder: (_) => wallet,
+        ),
         Collapse(
           visible: _isTransfer && _form.useFee,
           scrollIntoViewOnShow: true,
@@ -880,7 +904,7 @@ class _CategoryDetailsStepState extends ConsumerState<CategoryDetailsStep> {
     final wallets = [
       ...activeWallets,
       if (edit != null)
-        for (final id in [edit.entry.wallet.id, ?edit.entry.toWallet?.id])
+        for (final id in [?edit.entry.wallet?.id, ?edit.entry.toWallet?.id])
           if (!activeWallets.any((wallet) => wallet.walletId == id))
             ?ref.watch(walletBalanceProvider(id)).value,
     ];
@@ -899,10 +923,19 @@ class _CategoryDetailsStepState extends ConsumerState<CategoryDetailsStep> {
             ))
               CategoryWithIcon(category, edit!.entry.categoryIcon),
         ];
-        final fromWallets = edit != null
+        final fromWallets = _form.walletOptional
+            ? [
+                for (final w in wallets)
+                  if (w.type != WalletType.creditCard &&
+                      (edit == null || w.currency == edit.source.code) &&
+                      (_form.repaymentCurrency == null ||
+                          w.currency == _form.repaymentCurrency))
+                    w,
+              ]
+            : edit != null
             ? _editWalletChoices(
                 wallets,
-                edit.entry.wallet,
+                edit.entry.wallet!,
                 _form.transferToWalletId,
                 allowCredit: !_isIncome && !edit.editLoan,
               )
@@ -946,6 +979,9 @@ class _CategoryDetailsStepState extends ConsumerState<CategoryDetailsStep> {
         final paymentCard = payment ? destinationWallet : null;
         final wallet = WalletPickerField(
           key: const ValueKey('from-wallet'),
+          onRemove: _form.walletOptional
+              ? () => _form.setShowWallet(false)
+              : null,
           label: _isTransfer ? context.tr('From') : context.tr('Wallet'),
           wallets: fromWallets,
           currencies: currencies,
@@ -1102,9 +1138,10 @@ class _CategoryDetailsStepState extends ConsumerState<CategoryDetailsStep> {
                       ),
                   ],
                 )
-              else
+              else if (!_form.walletOptional)
                 wallet,
-              const SizedBox(height: AppDimensions.space16),
+              if (!_form.walletOptional)
+                const SizedBox(height: AppDimensions.space16),
               date,
               if (_isTransfer) ...[
                 if (edit == null &&
@@ -1147,7 +1184,7 @@ class _CategoryDetailsStepState extends ConsumerState<CategoryDetailsStep> {
             padding: _gap,
             builder: (_) => InstallmentSection(form: _form),
           ),
-          _optionalSection(),
+          _optionalSection(wallet),
         ]);
         final tabPosition = _TransactionTab.values
             .indexWhere((tab) => tab.type == _form.type)

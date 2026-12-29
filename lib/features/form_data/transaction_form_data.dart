@@ -10,7 +10,6 @@ import 'package:UangKu/core/database/daos/plans_dao.dart';
 import 'package:UangKu/core/database/daos/transactions_dao.dart';
 import 'package:UangKu/utils/format_minor_amount.dart';
 import 'package:UangKu/widgets/number_pad.dart';
-import 'read_models.dart';
 
 enum TxStep { form, amountType, transferDetails, confirmation }
 
@@ -85,17 +84,22 @@ class InterestForm {
   }
 }
 
-Widget buildRow(TransactionListItem item, {int? walletId}) {
-  return ListTile(
-    title: Text(item.titleFor(viewingWalletId: walletId)),
-    subtitle: Text(item.subtitle),
-  );
-}
-
 class TransactionFormData extends ChangeNotifier {
   TxType type;
   LoanAction? _loanAction;
   LoanAction? get loanAction => _loanAction;
+  final String defaultLoanCurrency;
+  bool get walletOptional => loanAction != null;
+  bool _showWallet = false;
+  bool get showWallet => !walletOptional || _showWallet || walletId != null;
+
+  void setShowWallet(bool visible) {
+    if (!walletOptional) return;
+    _showWallet = visible;
+    if (!visible) _clearWallet();
+    notifyListeners();
+  }
+
   WalletType? transferToType;
 
   bool useFee = false;
@@ -298,8 +302,10 @@ class TransactionFormData extends ChangeNotifier {
 
   TransactionFormData({
     LoanAction? loanAction,
+    this.defaultLoanCurrency = 'IDR',
     Currency? Function(String?)? currencyFor,
   }) : _loanAction = loanAction,
+       walletCurrency = loanAction == null ? null : defaultLoanCurrency,
        _findCurrency = currencyFor,
        type = loanAction?.type ?? TxType.expense {
     amount.addListener(notifyListeners);
@@ -382,6 +388,9 @@ class TransactionFormData extends ChangeNotifier {
     // income and expense have different category lists
     categoryId = null;
     _repayment = null;
+    if (walletOptional && walletId == null) {
+      _setSourceCurrency(defaultLoanCurrency);
+    }
 
     if (newType != TxType.transfer) {
       clearTransferTo();
@@ -439,6 +448,13 @@ class TransactionFormData extends ChangeNotifier {
   void setRepayment(ReceivableRow? r) {
     if (!needsPlanPick || repaymentPlanId == r?.planId) return;
     _repayment = r;
+    if (r != null && walletId != null && walletCurrency != r.currency) {
+      _showWallet = true;
+      _clearWallet();
+    }
+    if (walletId == null) {
+      _setSourceCurrency(r?.currency ?? defaultLoanCurrency);
+    }
     if (r != null) amount.value = r.leftMinor;
     notifyListeners();
   }
@@ -557,7 +573,9 @@ class TransactionFormData extends ChangeNotifier {
   void _clearWallet() {
     walletId = null;
     walletType = null;
-    _setSourceCurrency(null);
+    _setSourceCurrency(
+      walletOptional ? repaymentCurrency ?? defaultLoanCurrency : null,
+    );
     useInstallment = false;
   }
 
@@ -749,7 +767,7 @@ class TransactionFormData extends ChangeNotifier {
         if (loanAction == null && categoryId == null) {
           return tr('Select a category');
         }
-        if (walletId == null) return tr('Select a wallet');
+        if (!walletOptional && walletId == null) return tr('Select a wallet');
         if (!allowsCreditWallet && fromCredit) {
           return tr('Select a cash, bank, or e-wallet account');
         }
@@ -843,7 +861,7 @@ class TransactionFormData extends ChangeNotifier {
             : dao.receiveRepayment;
         return repay(
           planId: repaymentPlanId!,
-          walletId: walletId!,
+          walletId: walletId,
           amountMinor: amount.value,
           occurredAt: date,
           note: cleanNote,
@@ -855,7 +873,7 @@ class TransactionFormData extends ChangeNotifier {
           : dao.lendMoney;
       return openLoan(
         counterparty: counterparty!.trim(),
-        walletId: walletId!,
+        walletId: walletId,
         currency: walletCurrency!,
         amountMinor: amount.value,
         occurredAt: date,

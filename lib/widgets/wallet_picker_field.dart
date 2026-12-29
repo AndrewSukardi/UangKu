@@ -40,6 +40,7 @@ class WalletPickerField extends StatelessWidget {
   final int? selectedId;
   final ValueChanged<WalletBalance> onSelected;
   final VoidCallback? onAddWallet;
+  final VoidCallback? onRemove;
   final String? helper;
   final bool showStatementDue;
 
@@ -51,6 +52,7 @@ class WalletPickerField extends StatelessWidget {
     required this.onSelected,
     this.currencies = const {},
     this.onAddWallet,
+    this.onRemove,
     this.helper,
     this.showStatementDue = false,
   });
@@ -95,7 +97,8 @@ class WalletPickerField extends StatelessWidget {
       children: [
         FormPickerField(
           label: label,
-          isRequired: true,
+          isRequired: onRemove == null,
+          onClose: onRemove,
           value: selected?.name ?? context.tr('Select a wallet'),
           leading: selected == null
               ? const Icon(

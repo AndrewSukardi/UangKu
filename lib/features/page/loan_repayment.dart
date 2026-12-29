@@ -15,6 +15,8 @@ import 'package:UangKu/utils/format_minor_amount.dart';
 import 'package:UangKu/widgets/app_field.dart';
 import 'package:UangKu/widgets/number_pad.dart';
 import 'package:UangKu/widgets/wallet_picker_field.dart';
+import 'package:UangKu/widgets/optional_action.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 class LoanRepaymentPage extends ConsumerStatefulWidget {
   const LoanRepaymentPage._(this.plans, this.currencies, this.settleAll);
@@ -38,6 +40,7 @@ class LoanRepaymentPage extends ConsumerStatefulWidget {
 
 class _LoanRepaymentPageState extends ConsumerState<LoanRepaymentPage> {
   final _walletIds = <String, int>{};
+  final _visibleWallets = <String>{};
   final _date = ValueNotifier<DateTime?>(DateTime.now());
   late final _single = widget.settleAll ? null : widget.plans.single;
   late final _currency = widget.currencies[_single?.plan.currency];
@@ -93,8 +96,6 @@ class _LoanRepaymentPageState extends ConsumerState<LoanRepaymentPage> {
       final id = _walletIds[code];
       if (available.any((wallet) => wallet.walletId == id)) {
         selected[code] = id!;
-      } else if (available.length == 1) {
-        selected[code] = available.single.walletId;
       }
     }
 
@@ -132,7 +133,7 @@ class _LoanRepaymentPageState extends ConsumerState<LoanRepaymentPage> {
               zeroShortcut: _currency?.zeroShortcut,
             ),
       isValid: () {
-        if (_date.value == null || selected.length != codes.length) {
+        if (_date.value == null || selected.length != _walletIds.length) {
           return false;
         }
         if (single == null) return true;
@@ -163,6 +164,13 @@ class _LoanRepaymentPageState extends ConsumerState<LoanRepaymentPage> {
             );
         return true;
       },
+      optionalActions: _visibleWallets.length == codes.length
+          ? null
+          : OptionalAction(
+              label: 'wallet',
+              icon: PhosphorIconsBold.wallet,
+              onPressed: () => setState(() => _visibleWallets.addAll(codes)),
+            ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppDimensions.space16,
@@ -203,37 +211,35 @@ class _LoanRepaymentPageState extends ConsumerState<LoanRepaymentPage> {
                     ),
               style: context.text.bodyMedium,
             ),
-          for (final code in codes)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: AppDimensions.space8,
-              children: [
-                if (widget.settleAll)
-                  MoneyText(
-                    '$code · ${money(code, totals[code]!)}',
-                    symbol: widget.currencies[code]!.symbol,
-                    style: context.text.titleMedium,
-                  ),
-                WalletPickerField(
-                  label: codes.length == 1
-                      ? context.tr('Wallet')
-                      : context.tr('{0} wallet', [code]),
-                  wallets: choices[code]!,
-                  currencies: widget.currencies,
-                  selectedId: selected[code],
-                  onSelected: (wallet) =>
-                      setState(() => _walletIds[code] = wallet.walletId),
-                  helper: choices[code]!.isEmpty
-                      ? context.tr('An active {0} wallet is required.', [code])
-                      : null,
-                ),
-              ],
-            ),
+          if (widget.settleAll)
+            for (final code in codes)
+              MoneyText(
+                '$code · ${money(code, totals[code]!)}',
+                symbol: widget.currencies[code]!.symbol,
+                style: context.text.titleMedium,
+              ),
           AppField.date(
             label: context.tr('Date'),
             date: _date,
             isRequired: true,
           ),
+          for (final code in codes)
+            if (_visibleWallets.contains(code))
+              WalletPickerField(
+                key: ValueKey(code),
+                label: codes.length == 1
+                    ? context.tr('Wallet')
+                    : context.tr('{0} wallet', [code]),
+                wallets: choices[code]!,
+                currencies: widget.currencies,
+                selectedId: selected[code],
+                onSelected: (wallet) =>
+                    setState(() => _walletIds[code] = wallet.walletId),
+                onRemove: () => setState(() {
+                  _visibleWallets.remove(code);
+                  _walletIds.remove(code);
+                }),
+              ),
         ].staggered(dy: 0),
       ),
     );

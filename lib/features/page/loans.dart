@@ -58,9 +58,12 @@ class LoansPage extends ConsumerStatefulWidget {
   final _LoanSide _initialSide;
   final DebtFilters initialFilter;
 
-  static Future<void> open(BuildContext context) => Navigator.of(
-    context,
-  ).push<void>(MaterialPageRoute(builder: (_) => const LoansPage()));
+  static Future<void> open(BuildContext context) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => const PageBackdrop(child: LoansPage()),
+        ),
+      );
 
   @override
   ConsumerState<LoansPage> createState() => _LoansPageState();
@@ -195,7 +198,7 @@ class _LoansPageState extends ConsumerState<LoansPage> {
 
     final entry = openings.length == 1
         ? openings.single
-        : await showDialog<TransactionListItem>(
+        : await showDialog<TransactionDetails<Wallet?>>(
             context: context,
             animationStyle: AppMotion.sheet(context),
             builder: (context) => SimpleDialog(
@@ -218,15 +221,17 @@ class _LoansPageState extends ConsumerState<LoansPage> {
                       bottom: AppDimensions.space8,
                     ),
                     child: PickerChoiceRow(
-                      leading: WalletSymbol(type: opening.wallet.type),
+                      leading: opening.wallet == null
+                          ? null
+                          : WalletSymbol(type: opening.wallet!.type),
                       title: MoneyText(
                         _money(
                           opening.tx.amountMinor,
-                          currencies[opening.wallet.currency],
+                          currencies[loan.plan.currency],
                         ),
                       ),
                       detail: Text(
-                        '${opening.wallet.name} · ${DateFormat.yMMMd(appLocaleName).format(opening.tx.occurredAtDate)}',
+                        '${opening.wallet?.name ?? context.tr('No wallet')} · ${DateFormat.yMMMd(appLocaleName).format(opening.tx.occurredAtDate)}',
                       ),
                       onTap: () => Navigator.pop(context, opening),
                     ),
@@ -235,7 +240,7 @@ class _LoansPageState extends ConsumerState<LoansPage> {
             ),
           );
     if (!mounted || entry == null) return;
-    final currency = currencies[entry.wallet.currency];
+    final currency = currencies[loan.plan.currency];
     if (currency == null) {
       throw StateError(tr('The loan currency is unavailable.'));
     }
@@ -354,12 +359,16 @@ class _LoansPageState extends ConsumerState<LoansPage> {
     }
 
     return Scaffold(
-      backgroundColor: colors.primaryContainer,
+      backgroundColor: context.glass == null
+          ? colors.primaryContainer
+          : Colors.transparent,
       appBar: AppBar(
         title: Text(context.tr('Loans')),
         titleTextStyle: context.pageTitleStyle,
         centerTitle: true,
-        backgroundColor: colors.primaryContainer,
+        backgroundColor: context.glass == null
+            ? colors.primaryContainer
+            : Colors.transparent,
         foregroundColor: colors.onPrimaryContainer,
         scrolledUnderElevation: 0,
         leading: const BackButton(),
@@ -566,7 +575,9 @@ class _LoanHistory extends StatelessWidget {
               actions: actions,
               onTap: payable ? () => onPreview(item) : null,
               child: Material(
-                color: context.theme.scaffoldBackgroundColor,
+                color:
+                    context.glass?.inset ??
+                    context.theme.scaffoldBackgroundColor,
                 child: row,
               ),
             );
@@ -577,7 +588,7 @@ class _LoanHistory extends StatelessWidget {
 
     return DecoratedSliver(
       decoration: BoxDecoration(
-        color: context.theme.scaffoldBackgroundColor,
+        color: context.glass?.inset ?? context.theme.scaffoldBackgroundColor,
         borderRadius: BorderRadius.vertical(
           top: AppDimensions.cardRadius.topLeft,
         ),

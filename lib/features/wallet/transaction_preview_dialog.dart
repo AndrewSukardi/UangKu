@@ -26,7 +26,7 @@ class TransactionPreviewDialog extends ConsumerStatefulWidget {
     required this.currencies,
   });
 
-  final TransactionListItem entry;
+  final TransactionDetails<Wallet?> entry;
   final String title;
   final int? walletId;
   final Map<String, Currency> currencies;
@@ -121,7 +121,7 @@ class TransactionDetailsContent extends ConsumerWidget {
     this.walletId,
   });
 
-  final TransactionListItem entry;
+  final TransactionDetails<Wallet?> entry;
   final String title;
   final int? walletId;
   final Map<String, Currency> currencies;
@@ -157,7 +157,7 @@ class TransactionDetailsContent extends ConsumerWidget {
     final transfer = tx.type == TxType.transfer;
     final incoming = entry.incomingFor(walletId);
     final received = tx.toAmountMinor ?? tx.amountMinor;
-    final source = entry.wallet.currency;
+    final source = entry.sourceCurrency;
     final destination = entry.toWallet?.currency;
     final total = entry.amountFor(walletId);
     final amount = _money(
@@ -207,8 +207,8 @@ class TransactionDetailsContent extends ConsumerWidget {
         if (transfer) ...[
           _detail(
             context.tr('From'),
-            entry.wallet.name,
-            walletType: entry.wallet.type,
+            entry.walletName,
+            walletType: entry.wallet?.type,
           ),
           _detail(
             context.tr('To'),
@@ -234,8 +234,8 @@ class TransactionDetailsContent extends ConsumerWidget {
         ] else ...[
           _detail(
             context.tr('Wallet'),
-            entry.wallet.name,
-            walletType: entry.wallet.type,
+            entry.walletName,
+            walletType: entry.wallet?.type,
           ),
           if (category != null)
             _detail(context.tr('Category'), category.displayName),

@@ -104,7 +104,7 @@ class _PlanDetailsDialogState extends ConsumerState<PlanDetailsDialog> {
           in ref.watch(currenciesProvider).value ?? const <Currency>[])
         unit.code: unit,
     };
-    final entries = feed.value ?? const <TransactionListItem>[];
+    final entries = feed.value ?? const <TransactionDetails<Wallet?>>[];
     final openings = entries.where((e) => e.tx.planPaymentId == null).toList();
     final payments = entries.where((e) => e.tx.planPaymentId != null).toList();
     final status = feed.hasError

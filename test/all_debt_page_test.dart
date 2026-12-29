@@ -73,7 +73,6 @@ void main() {
       );
       await db.transactionsDao.receiveRepayment(
         planId: loan,
-        walletId: cash.id,
         amountMinor: 152700,
         occurredAt: DateTime(2025, 12, 21),
       );
@@ -204,6 +203,7 @@ void main() {
     await tap(find.text('Repayment from Dina'));
     expect(find.text('Transaction details'), findsOneWidget);
     expect(find.text('Payment'), findsOneWidget);
+    expect(find.text('No wallet'), findsWidgets);
     await tap(find.text('Done').hitTestable());
     await tap(find.text('Done'));
     await tap(find.text('Collect'));
