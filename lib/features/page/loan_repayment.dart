@@ -120,7 +120,6 @@ class _LoanRepaymentPageState extends ConsumerState<LoanRepaymentPage> {
               : context.tr('Collect repayment'));
     return FormPageScaffold<bool>(
       title: title,
-      backHeader: true,
       saveLabel: debt
           ? context.tr('Record payment')
           : context.tr('Record collection'),

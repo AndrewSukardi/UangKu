@@ -1,23 +1,16 @@
-// lib/features/page/form_page_scaffold.dart
 import 'package:UangKu/l10n/app_language.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:UangKu/theme/app_theme.dart';
 import 'package:UangKu/theme/theme_extensions.dart';
-import 'package:UangKu/widgets/action_footer.dart';
 import 'package:UangKu/widgets/number_pad.dart';
 import 'package:UangKu/widgets/reveal.dart';
-import 'package:UangKu/features/sheet/step_sheet.dart';
 
 class FormPageScaffold<T> extends StatefulWidget {
   final String title;
-  final String? subtitle;
   final String saveLabel;
   final Widget? header;
   final Widget? trailing;
-  final bool backHeader;
-  final bool cancelInFooter;
 
   /// Rebuilds the shell (button state) when this changes.
   final Listenable listenable;
@@ -36,7 +29,6 @@ class FormPageScaffold<T> extends StatefulWidget {
 
   final Widget? optionalActions;
   final NumberPad? Function(BuildContext context)? keyboardBuilder;
-  final bool compactKeyboard;
 
   const FormPageScaffold({
     super.key,
@@ -49,13 +41,9 @@ class FormPageScaffold<T> extends StatefulWidget {
     this.confirmSave,
     required this.body,
     this.header,
-    this.subtitle,
     this.optionalActions,
     this.keyboardBuilder,
-    this.compactKeyboard = false,
     this.trailing,
-    this.backHeader = false,
-    this.cancelInFooter = false,
   });
 
   @override
@@ -68,8 +56,7 @@ class _FormPageScaffoldState<T> extends State<FormPageScaffold<T>> {
   final _scroll = ScrollController();
   _SaveState _saveState = _SaveState.idle;
   bool get _busy => _saveState != _SaveState.idle;
-  bool get _sharedDock =>
-      widget.keyboardBuilder != null && !widget.compactKeyboard;
+  bool get _sharedDock => widget.keyboardBuilder != null;
 
   @override
   void dispose() {
@@ -129,9 +116,6 @@ class _FormPageScaffoldState<T> extends State<FormPageScaffold<T>> {
     const horizontalPadding = AppDimensions.formHorizontalPadding;
     final keyboardInset = NumberPadDock.keyboardInsetOf(context);
     final saveButton = FilledButton(
-      style: widget.cancelInFooter
-          ? AppTheme.compactConfirmation(context)
-          : null,
       onPressed: canSave ? _save : null,
       child: _saveState == _SaveState.saving
           ? const SizedBox.square(
@@ -147,21 +131,7 @@ class _FormPageScaffoldState<T> extends State<FormPageScaffold<T>> {
       spacing: AppDimensions.space8,
       children: [
         ?actions,
-        if (widget.cancelInFooter)
-          ActionFooter(
-            children: [
-              TextButton(
-                style: AppTheme.trailingTextButton.copyWith(
-                  textStyle: WidgetStatePropertyAll(context.text.labelMedium),
-                ),
-                onPressed: _busy ? null : () => Navigator.pop(context),
-                child: Text(tr('Cancel')),
-              ),
-              saveButton,
-            ],
-          )
-        else
-          SizedBox(width: double.infinity, child: saveButton),
+        SizedBox(width: double.infinity, child: saveButton),
       ].staggered(dy: 0),
     );
 
@@ -170,15 +140,6 @@ class _FormPageScaffoldState<T> extends State<FormPageScaffold<T>> {
         // Keep the full page height as either keyboard shrinks the viewport.
         final pageHeight =
             constraints.maxHeight + (_sharedDock ? 0 : keyboardInset);
-        final actionsHeight = actions == null
-            ? 0.0
-            : AppDimensions.touchTarget + AppDimensions.space8;
-        // The compact edit sheet keeps its Cancel and Save row visible.
-        final formHeight =
-            2 * AppDimensions.controlHeight +
-            AppDimensions.space8 +
-            actionsHeight;
-        final available = math.max(0.0, constraints.maxHeight - formHeight);
         final dockedKeyboard = keyboard == null
             ? null
             : Padding(
@@ -217,50 +178,30 @@ class _FormPageScaffoldState<T> extends State<FormPageScaffold<T>> {
             },
             child: SingleChildScrollView(
               controller: _scroll,
-              padding: widget.cancelInFooter
-                  ? horizontalPadding.copyWith(bottom: AppDimensions.space24)
-                  : horizontalPadding,
+              padding: horizontalPadding,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: widget.cancelInFooter
-                  ? widget.body
-                  : ConstrainedBox(
-                      constraints: BoxConstraints(minHeight: pageHeight),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: AppDimensions.space32,
-                        children: [widget.body, footer],
-                      ),
-                    ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: pageHeight),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: AppDimensions.space32,
+                  children: [widget.body, footer],
+                ),
+              ),
             ),
           ),
         );
+        if (!_sharedDock) return fields;
         final dock = NumberPadDock(
           keyboardInset: keyboardInset,
           child: dockedKeyboard,
         );
-        if (_sharedDock) {
-          return CustomMultiChildLayout(
-            delegate: _FormLayout(keyboardInset),
-            children: [
-              LayoutId(id: _FormLayer.fields, child: fields),
-              LayoutId(id: _FormLayer.pad, child: dock),
-            ],
-          );
-        }
-        return Column(
+        return CustomMultiChildLayout(
+          delegate: _FormLayout(keyboardInset),
           children: [
-            Expanded(child: fields),
-            if (widget.cancelInFooter)
-              Padding(
-                padding: horizontalPadding.copyWith(top: AppDimensions.space8),
-                child: footer,
-              ),
-            if (widget.keyboardBuilder != null)
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: available),
-                child: dock,
-              ),
+            LayoutId(id: _FormLayer.fields, child: fields),
+            LayoutId(id: _FormLayer.pad, child: dock),
           ],
         );
       },
@@ -285,21 +226,10 @@ class _FormPageScaffoldState<T> extends State<FormPageScaffold<T>> {
                   children: [
                     Padding(
                       padding: horizontalPadding,
-                      child:
-                          (widget.trailing != null ||
-                              widget.backHeader ||
-                              widget.cancelInFooter)
-                          ? _TopBar(
-                              title: widget.title,
-                              trailing: widget.trailing,
-                              showCloseButton: !widget.cancelInFooter,
-                            )
-                          : StepHeader(
-                              title: widget.title,
-                              subtitle: widget.subtitle ?? '',
-                              showCloseButton: true,
-                              showIndicatorStep: false,
-                            ),
+                      child: _TopBar(
+                        title: widget.title,
+                        trailing: widget.trailing,
+                      ),
                     ),
                     const SizedBox(height: AppDimensions.space8),
                     if (widget.header != null) ...[
@@ -359,12 +289,7 @@ class _FormLayout extends MultiChildLayoutDelegate {
 class _TopBar extends StatelessWidget {
   final String title;
   final Widget? trailing;
-  final bool showCloseButton;
-  const _TopBar({
-    required this.title,
-    this.trailing,
-    required this.showCloseButton,
-  });
+  const _TopBar({required this.title, this.trailing});
 
   @override
   Widget build(BuildContext context) {
@@ -372,10 +297,7 @@ class _TopBar extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: AppDimensions.controlHeight),
       child: Row(
         children: [
-          if (showCloseButton)
-            const CloseButton()
-          else
-            const SizedBox(width: AppDimensions.touchTarget),
+          const CloseButton(),
           Expanded(
             child: Text(
               title,

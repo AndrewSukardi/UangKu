@@ -320,7 +320,6 @@ class _WalletPageState extends ConsumerState<WalletPage> {
           ? context.tr('Add Wallet')
           : context.tr('Edit wallet'),
       saveLabel: context.tr('Save Wallet'),
-      backHeader: true,
       listenable: _changes,
       isValid: () => _valid,
       onSave: _save,

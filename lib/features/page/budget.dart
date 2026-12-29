@@ -474,7 +474,6 @@ class _BudgetFormState extends ConsumerState<_BudgetForm> {
       title: widget.existing == null
           ? context.tr('Set new budget')
           : context.tr('Edit budget'),
-      backHeader: true,
       saveLabel: context.tr('Save budget'),
       listenable: Listenable.merge([
         _name,

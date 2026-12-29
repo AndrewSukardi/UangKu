@@ -182,6 +182,7 @@ class _BaseCurrency extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return OptionPickerField(
+      showSelectionIcon: false,
       label: context.tr('Base currency'),
       leading: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppDimensions.space16),
@@ -273,7 +274,7 @@ class _ShortcutPill extends ConsumerWidget {
         textStyle: context.text.labelMedium?.copyWith(
           fontFeatures: AppTypography.tabularFigures,
         ),
-      ),
+      ).copyWith(backgroundBuilder: context.glass?.buttonLayer()),
       onPressed: () async {
         try {
           await ref.read(appDatabaseProvider).cycleZeroShortcut(unit.code);
@@ -460,7 +461,6 @@ class _AddCurrencyPageState extends ConsumerState<_AddCurrencyPage> {
   Widget build(BuildContext context) => FormPageScaffold<void>(
     title: context.tr('Add currency'),
     saveLabel: context.tr('Save currency'),
-    backHeader: true,
     listenable: _changes,
     isValid: () =>
         _validateCode(_code.text) == null &&

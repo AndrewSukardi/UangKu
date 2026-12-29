@@ -370,7 +370,6 @@ class _AssetPurchaseFormState extends ConsumerState<_AssetPurchaseForm> {
           ? context.tr('Add purchase')
           : context.tr('Edit purchase'),
       saveLabel: context.tr('Save purchase'),
-      backHeader: true,
       listenable: _changes,
       isValid: () =>
           _name.text.trim().isNotEmpty &&

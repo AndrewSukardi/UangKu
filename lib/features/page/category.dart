@@ -147,7 +147,6 @@ class _CategoryPageState extends ConsumerState<CategoryPage> {
         CategoryType.expense => context.tr('Add Expense Category'),
         _ => context.tr('Add Category'),
       },
-      backHeader: true,
       saveLabel: _setBudget && canBudget
           ? context.tr('Continue to budget')
           : context.tr('Save Category'),

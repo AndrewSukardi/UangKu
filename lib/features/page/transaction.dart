@@ -38,17 +38,6 @@ import 'package:UangKu/widgets/choice_tile.dart';
 import 'package:UangKu/widgets/reveal.dart';
 import 'package:UangKu/utils/format_minor_amount.dart';
 
-Color transactionColor(BuildContext context, TxType type) {
-  switch (type) {
-    case TxType.expense:
-      return context.extra.error.onContainer;
-    case TxType.income:
-      return context.extra.success.onContainer;
-    case TxType.transfer:
-      return context.extra.info.onContainer;
-  }
-}
-
 class TransactionPage extends ConsumerStatefulWidget {
   const TransactionPage({super.key, this.initial})
     : _edit = null,
@@ -69,7 +58,7 @@ class TransactionPage extends ConsumerStatefulWidget {
 
   final ({TxType type, Wallet? wallet})? initial;
   final ({
-    TransactionListItem entry,
+    TransactionDetails<Wallet?> entry,
     Currency source,
     Currency? destination,
     bool loan,
@@ -110,43 +99,18 @@ class TransactionPage extends ConsumerStatefulWidget {
 
   static Future<void> edit(
     BuildContext context,
-    TransactionListItem entry,
+    TransactionDetails<Wallet?> entry,
     Currency source,
     Currency? destination, {
     bool loan = false,
-  }) => showModalBottomSheet<void>(
-    context: context,
-    useRootNavigator: true,
-    isScrollControlled: true,
-    useSafeArea: true,
-    enableDrag: false,
-    isDismissible: false,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    constraints: const BoxConstraints(maxWidth: 420 + AppDimensions.space32),
-    sheetAnimationStyle: AppMotion.sheet(context),
-    builder: (context) => ScaffoldMessenger(
-      child: Padding(
-        padding: AppDimensions.formHorizontalPadding.copyWith(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: MediaQuery.removeViewInsets(
-          context: context,
-          removeBottom: true,
-          child: ClipRRect(
-            borderRadius: AppDimensions.sheetRadius,
-            child: SizedBox(
-              height: MediaQuery.sizeOf(context).height * 0.8,
-              child: TransactionPage._editing((
-                entry: entry,
-                source: source,
-                destination: destination,
-                loan: loan,
-              )),
-            ),
-          ),
-        ),
-      ),
+  }) => Navigator.of(context, rootNavigator: true).push<void>(
+    AppRoute.slideUp<void>(
+      TransactionPage._editing((
+        entry: entry,
+        source: source,
+        destination: destination,
+        loan: loan,
+      )),
     ),
   );
 
@@ -368,9 +332,6 @@ class _TransactionPageState extends ConsumerState<TransactionPage> {
           : loanAction != null
           ? context.tr('Loans')
           : context.tr('Add Transaction'),
-      backHeader: !_editing,
-      cancelInFooter: _editing,
-      compactKeyboard: _editing,
       saveLabel: _editing ? context.tr('Save changes') : context.tr('Save'),
       header: addingTransaction
           ? _addTransactionTabs(
@@ -1227,13 +1188,14 @@ class _BookmarkButton extends ConsumerWidget {
       listenable: form,
       builder: (context, _) {
         final hasBookmarks = all.any((bookmark) => bookmark.type == form.type);
+        final icon = Icon(
+          hasBookmarks ? PhosphorIconsFill.star : PhosphorIconsBold.star,
+        );
         return IconButton(
           style: AppTheme.secondaryIconButton,
           tooltip: context.tr('Bookmarks'),
           onPressed: () => showBookmarkSheet(context, form),
-          icon: Icon(
-            hasBookmarks ? PhosphorIconsFill.star : PhosphorIconsBold.star,
-          ),
+          icon: context.glass?.toolbarIcon(icon) ?? icon,
         );
       },
     );

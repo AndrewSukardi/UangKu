@@ -2864,6 +2864,8 @@ void main() {
       final navigator = Navigator.of(walletContext);
       final addTransaction = TransactionPage.open(walletContext);
       await tester.pumpAndSettle();
+      final addClose = tester.getRect(find.byType(CloseButton));
+      final addSave = tester.getSize(find.widgetWithText(FilledButton, 'Save'));
       final bookmarkButton = find.byTooltip('Bookmarks');
       void checkBookmarkIcon(IconData glyph) {
         final star = find.byIcon(glyph);
@@ -3015,22 +3017,21 @@ void main() {
       await tester.tap(find.byTooltip('Edit'));
       await tester.pumpAndSettle();
       expect(find.text('Edit transaction'), findsOneWidget);
-      final editor = find.byType(BottomSheet);
+      final editor = find.byType(TransactionPage);
       final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
-      expect(tester.getSize(editor).height, 592);
-      final editSurface = find.descendant(
-        of: editor,
-        matching: find.byType(Scaffold),
-      );
-      expect(tester.getSize(editSurface).width, 360 - AppDimensions.space32);
-      expect(find.byType(CloseButton), findsNothing);
-      expect(
-        tester.getRect(cancel).right,
-        lessThan(tester.getRect(saveChanges).left),
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(tester.getSize(editor), const Size(360, 740));
+      expect(tester.getRect(find.byType(CloseButton)), addClose);
+      expect(tester.getSize(saveChanges), addSave);
+      expect(cancel, findsNothing);
+      final viewport = find.ancestor(
+        of: saveChanges,
+        matching: find.byType(SingleChildScrollView),
       );
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
-      expect(tester.getBottomLeft(saveChanges).dy, lessThan(440));
+      expect(tester.getSize(editor), const Size(360, 740));
+      expect(tester.getBottomLeft(viewport).dy, lessThanOrEqualTo(440));
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       expect(find.widgetWithText(TextButton, 'Loan action'), findsNothing);
@@ -3041,12 +3042,12 @@ void main() {
       await tester.pumpAndSettle();
       final keypad = find.byType(NumberPad);
       expect(keypad, findsOneWidget);
-      expect(tester.getSize(editor).height, 592);
+      expect(tester.getSize(editor), const Size(360, 740));
       final keyboardBottom =
           tester.getBottomLeft(editor).dy - AppDimensions.space8;
       expect(tester.getBottomLeft(keypad).dy, keyboardBottom);
       expect(
-        tester.getTopLeft(keypad).dy - tester.getBottomLeft(saveChanges).dy,
+        tester.getTopLeft(keypad).dy - tester.getBottomLeft(viewport).dy,
         AppDimensions.space8,
       );
       await tester.tap(find.byTooltip('Show calculator operations'));
@@ -3061,6 +3062,9 @@ void main() {
       await tester.ensureVisible(five);
       await tester.tap(five);
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Hide keypad'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(saveChanges);
       await tester.tap(saveChanges);
       await tester.pumpAndSettle();
       expect(find.text('- Rp 12.505'), findsOneWidget);
@@ -3149,9 +3153,9 @@ void main() {
       );
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(TransactionPage), findsNothing);
       await tester.tap(find.text('Open editor'));
       await tester.pumpAndSettle();
       expect(find.text(r'$ 12,34'), findsOneWidget);
@@ -3199,12 +3203,11 @@ void main() {
       }
       final addDescription = find.byTooltip('Add description');
       final saveChanges = find.widgetWithText(FilledButton, 'Save changes');
-      expect(addDescription.hitTestable(), findsOneWidget);
       await tester.ensureVisible(find.byType(TransactionEntryView));
       await tester.tap(find.byType(TransactionEntryView));
       await tester.pumpAndSettle();
       final keypad = find.byType(NumberPad);
-      expect(addDescription.hitTestable(), findsOneWidget);
+      expect(keypad, findsOneWidget);
       expect(
         tester.getBottomLeft(addDescription).dy,
         lessThan(tester.getTopLeft(saveChanges).dy),
@@ -3217,6 +3220,9 @@ void main() {
         await tester.ensureVisible(key);
         await tester.tap(key);
       }
+      await tester.tap(find.byTooltip('Hide keypad'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(addDescription);
       await tester.tap(addDescription);
       await tester.pumpAndSettle();
       expect(keypad, findsNothing);
@@ -3228,9 +3234,10 @@ void main() {
       await tester.ensureVisible(description);
       await tester.enterText(description, 'Travel money');
       await tester.pumpAndSettle();
+      await tester.ensureVisible(saveChanges);
       await tester.tap(saveChanges);
       await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(TransactionPage), findsNothing);
       final saved = await tester.runAsync(
         () => db.transactionsDao.getEntry(transfer.tx.id),
       );

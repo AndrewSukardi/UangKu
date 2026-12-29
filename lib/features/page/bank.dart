@@ -86,7 +86,6 @@ class _AddBankPageState extends ConsumerState<AddBankPage> {
       saveLabel: isEWallet
           ? context.tr('Save e-wallet')
           : context.tr('Save bank'),
-      backHeader: true,
       listenable: _name,
       isValid: () => _canSave,
       onSave: _save,
