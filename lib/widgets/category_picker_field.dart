@@ -318,6 +318,7 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
           ? null
           : CategoryPickerTabs(
               allLabel: context.tr('All categories'),
+              loopOnOverflow: true,
               groups: [
                 for (final group in groups)
                   (label: group.label, icon: _groupIcons[group]!),

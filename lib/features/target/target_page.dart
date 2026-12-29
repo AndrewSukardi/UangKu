@@ -9,6 +9,7 @@ import 'package:UangKu/widgets/reveal.dart';
 import 'package:UangKu/core/app_motion.dart';
 import 'package:UangKu/widgets/pressable.dart';
 import 'package:UangKu/core/app_route.dart';
+import 'package:UangKu/features/target/category_badge.dart';
 import 'package:UangKu/core/database/app_database.dart';
 import 'package:UangKu/core/providers/database_providers.dart';
 import 'package:UangKu/features/page/budget.dart';
@@ -439,17 +440,35 @@ class _CategoriesTabState extends ConsumerState<_CategoriesTab>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final query = _search.text.trim();
-    final categories = ref.watch(categoriesProvider(_type));
+    final query = _search.text.trim().toLowerCase();
+    final categories = ref.watch(categoriesProvider(null));
+    final byType = <CategoryType, List<CategoryWithIcon>>{};
+    for (final item in categories.value ?? const <CategoryWithIcon>[]) {
+      (byType[item.category.type] ??= []).add(item);
+    }
+    String tab(CategoryType type, String label) => categories.hasValue
+        ? '${context.tr(label)} (${byType[type]?.length ?? 0})'
+        : context.tr(label);
+
     final budgets = _type == CategoryType.expense
         ? ref.watch(activeBudgetsProvider).value
         : null;
+    final currencies = _type == CategoryType.expense
+        ? ref.watch(currenciesProvider).value
+        : null;
+    final units = {
+      for (final unit in currencies ?? const <Currency>[]) unit.code: unit,
+    };
     final budgetsByCategory = <int, List<Budget>>{};
     for (final budget in budgets ?? const <Budget>[]) {
       final id = budget.categoryId;
       if (id != null) (budgetsByCategory[id] ??= []).add(budget);
     }
-    final colors = Theme.of(context).colorScheme;
+    final visible = (byType[_type] ?? const <CategoryWithIcon>[])
+        .where(
+          (item) => item.category.displayName.toLowerCase().contains(query),
+        )
+        .toList();
     final list = ListView(
       padding: AppDimensions.formHorizontalPadding.copyWith(
         top: AppDimensions.space16,
@@ -458,21 +477,22 @@ class _CategoriesTabState extends ConsumerState<_CategoriesTab>
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         FormTypeTabs(
+          appearance: FormTypeTabsAppearance.standard,
           labels: {
-            CategoryType.expense: context.tr('Expense'),
-            CategoryType.income: context.tr('Income'),
-            CategoryType.asset: context.tr('Assets'),
+            CategoryType.expense: tab(CategoryType.expense, 'Expense'),
+            CategoryType.income: tab(CategoryType.income, 'Income'),
+            CategoryType.asset: tab(CategoryType.asset, 'Assets'),
           },
           selected: _type,
           onSelected: (type) => setState(() => _type = type),
         ),
-        const SizedBox(height: AppDimensions.space8),
+        const SizedBox(height: AppDimensions.space16),
         AppField.search(
           hint: context.tr('Search categories'),
           controller: _search,
           onChanged: (_) => setState(() {}),
         ),
-        const SizedBox(height: AppDimensions.space8),
+        const SizedBox(height: AppDimensions.space16),
         if (!widget.standalone) ...[
           FilledButton.icon(
             onPressed: _addCategory,
@@ -481,46 +501,34 @@ class _CategoriesTabState extends ConsumerState<_CategoriesTab>
           ),
           const SizedBox(height: AppDimensions.space8),
         ],
-        ...categories.when(
-          loading: () => const [Center(child: CircularProgressIndicator())],
-          error: (_, _) => [
-            ListTile(title: Text(context.tr('Could not load categories'))),
-          ],
-          data: (items) {
-            final names = {
-              for (final item in items)
-                item.category.id: item.category.displayName,
-            };
-            final visible = items.where((item) {
-              final name = item.category.displayName.toLowerCase();
-              return name.contains(query.toLowerCase());
-            });
-            return [
-              if (visible.isEmpty)
-                ListTile(title: Text(context.tr('No matching categories'))),
-              for (final item in visible)
-                ListTile(
-                  key: ValueKey(item.category.id),
-                  contentPadding: EdgeInsets.zero,
-                  leading: CategoryIcon(
+        if (categories.hasError)
+          ListTile(title: Text(context.tr('Could not load categories')))
+        else if (!categories.hasValue)
+          const Center(child: CircularProgressIndicator())
+        else if (visible.isEmpty)
+          ListTile(title: Text(context.tr('No matching categories')))
+        else
+          RaisedSurface(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppDimensions.iconSize),
+              side: AppSurface.edge(context.colors),
+            ),
+            child: Column(
+              children: [
+                for (final (index, item) in visible.indexed) ...[
+                  if (index != 0) const Divider(height: 1),
+                  _CategoryRow(
+                    key: ValueKey(item.category.id),
                     item: item,
-                    background: colors.secondaryContainer,
-                    size: 40,
+                    budgets: budgets == null
+                        ? null
+                        : budgetsByCategory[item.category.id] ?? const [],
+                    currencies: units,
                   ),
-                  title: Text(item.category.displayName),
-                  subtitle: item.category.parentId == null
-                      ? null
-                      : Text(names[item.category.parentId] ?? ''),
-                  trailing: budgets != null
-                      ? _CategoryBudgetButton(
-                          category: item,
-                          budgets: budgetsByCategory[item.category.id] ?? [],
-                        )
-                      : null,
-                ),
-            ];
-          },
-        ),
+                ],
+              ],
+            ),
+          ),
       ].staggered(),
     );
     if (!widget.standalone) return list;
@@ -544,47 +552,101 @@ class _CategoriesTabState extends ConsumerState<_CategoriesTab>
   }
 }
 
-class _CategoryBudgetButton extends StatelessWidget {
-  const _CategoryBudgetButton({required this.category, required this.budgets});
+class _CategoryRow extends StatelessWidget {
+  const _CategoryRow({
+    super.key,
+    required this.item,
+    required this.budgets,
+    required this.currencies,
+  });
 
-  final CategoryWithIcon category;
-  final List<Budget> budgets;
+  final CategoryWithIcon item;
+  // Null for read-only rows. An empty list allows setting the first budget.
+  final List<Budget>? budgets;
+  final Map<String, Currency> currencies;
+
+  Widget _limit(BuildContext context, Budget budget, Currency unit) {
+    final amount = formatBudgetAmount(
+      budget.amountMinor,
+      unit.minorUnit,
+    ).replaceFirst(RegExp(r',0+$'), '');
+    final label = switch (budget.period) {
+      BudgetPeriod.weekly => 'Budget: {0}/wk',
+      BudgetPeriod.monthly => 'Budget: {0}/mo',
+      BudgetPeriod.yearly => 'Budget: {0}/yr',
+    };
+    final space = RegExp(r'[a-zA-Z]$').hasMatch(unit.symbol) ? ' ' : '';
+    return MoneyText(
+      context.tr(label, ['${unit.symbol}$space$amount']),
+      symbol: unit.symbol,
+      style: context.text.bodySmall?.copyWith(
+        color: context.colors.onSurfaceVariant,
+        fontFeatures: AppTypography.tabularFigures,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final name = category.category.displayName;
-    if (budgets.length > 1) {
+    final name = item.category.displayName;
+    final limits = budgets;
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimensions.space16,
+        vertical: AppDimensions.space8 + AppDimensions.space4,
+      ),
+      child: Row(
+        spacing: AppDimensions.space8 + AppDimensions.space4,
+        children: [
+          CategoryListBadge(item: item),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: context.text.labelLarge),
+                for (final budget in limits ?? const <Budget>[])
+                  if (currencies[budget.currency] case final unit?)
+                    _limit(context, budget, unit),
+              ],
+            ),
+          ),
+          if (limits != null)
+            Icon(
+              PhosphorIconsRegular.caretRight,
+              size: AppDimensions.space16,
+              color: context.colors.onSurfaceVariant,
+            ),
+        ],
+      ),
+    );
+    if (limits == null) return row;
+    if (limits.length > 1) {
       return PopupMenuButton<Budget>(
         tooltip: context.tr('Edit budgets for {0}', [name]),
-        icon: const Icon(PhosphorIconsFill.chartPieSlice),
         onSelected: (budget) =>
-            BudgetPage.open(context, category: category, budgetId: budget.id),
+            BudgetPage.open(context, category: item, budgetId: budget.id),
         itemBuilder: (context) => [
-          for (final budget in budgets)
+          for (final budget in limits)
             PopupMenuItem(
               value: budget,
-              child: Pressable.feedback(
-                child: Text(
-                  '${budget.name} (${context.tr(budget.period.name)}, ${budget.currency}${budget.isCombined ? context.tr(' · Combined') : ''})',
-                ),
+              child: Text(
+                '${budget.name} (${context.tr(budget.period.name)}, ${budget.currency}${budget.isCombined ? context.tr(' · Combined') : ''})',
               ),
             ),
         ],
+        child: row,
       );
     }
-
-    final budget = budgets.firstOrNull;
-    return IconButton(
-      onPressed: () =>
-          BudgetPage.open(context, category: category, budgetId: budget?.id),
-      icon: Icon(
-        budget == null
-            ? PhosphorIconsRegular.chartPieSlice
-            : PhosphorIconsFill.chartPieSlice,
-      ),
-      tooltip: budget == null
+    final budget = limits.firstOrNull;
+    return Tooltip(
+      message: budget == null
           ? context.tr('Set budget for {0}', [name])
           : context.tr('Edit budget for {0}', [name]),
+      child: InkWell(
+        onTap: () =>
+            BudgetPage.open(context, category: item, budgetId: budget?.id),
+        child: Pressable.feedback(pressedScale: 0.98, child: row),
+      ),
     );
   }
 }

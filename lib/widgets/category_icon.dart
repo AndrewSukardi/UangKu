@@ -21,7 +21,7 @@ class TransactionIcon extends StatelessWidget {
     this.size = AppDimensions.touchTarget,
   });
 
-  final TransactionListItem entry;
+  final TransactionDetails<Wallet?> entry;
   final AppColorPair accent;
   final double size;
 
@@ -182,7 +182,10 @@ class IconBadge extends StatelessWidget {
     height: size,
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: background,
+      color: context.glass == null
+          ? background
+          : background.withValues(alpha: background.a * .82),
+      gradient: context.glass == null ? null : GlassStyle.sheen,
       borderRadius: AppDimensions.controlRadius,
     ),
     child: child,
@@ -207,6 +210,12 @@ class CategoryEmoji extends StatelessWidget {
   final double size;
 
   static final _offsets = <_EmojiLayout, Future<Offset>>{};
+
+  // A bad offscreen measurement can move an emoji to the edge of the badge.
+  // Only correct small font bearings (up to 3 logical pixels at picker size).
+  @visibleForTesting
+  static Offset safeCorrection(Offset measured, double size) =>
+      measured.distance <= size * 0.15 ? measured : Offset.zero;
 
   static TextStyle _textStyle(double size) => TextStyle(
     inherit: false,
@@ -260,7 +269,10 @@ class CategoryEmoji extends StatelessWidget {
         (top + bottom + 1) / (2 * pixelRatio) - margin,
       );
       final scale = math.min(1.0, layout.size / textSize.longestSide);
-      return (textSize.center(Offset.zero) - inkCenter) * scale;
+      return safeCorrection(
+        (textSize.center(Offset.zero) - inkCenter) * scale,
+        layout.size,
+      );
     } finally {
       image?.dispose();
       picture?.dispose();
@@ -285,23 +297,25 @@ class CategoryEmoji extends StatelessWidget {
     return ExcludeSemantics(
       child: SizedBox.square(
         dimension: size,
-        child: FutureBuilder<Offset>(
-          key: ValueKey(layout),
-          future: offset,
-          builder: (context, snapshot) => Transform.translate(
-            offset: snapshot.data ?? Offset.zero,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: RichText(
-                text: TextSpan(
-                  text: glyph.emoji,
-                  style: _textStyle(
-                    size,
-                  ).copyWith(color: Theme.of(context).colorScheme.onSurface),
+        child: ClipRect(
+          child: FutureBuilder<Offset>(
+            key: ValueKey(layout),
+            future: offset,
+            builder: (context, snapshot) => Transform.translate(
+              offset: snapshot.data ?? Offset.zero,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: RichText(
+                  text: TextSpan(
+                    text: glyph.emoji,
+                    style: _textStyle(
+                      size,
+                    ).copyWith(color: Theme.of(context).colorScheme.onSurface),
+                  ),
+                  locale: layout.locale,
+                  textDirection: TextDirection.ltr,
+                  maxLines: 1,
                 ),
-                locale: layout.locale,
-                textDirection: TextDirection.ltr,
-                maxLines: 1,
               ),
             ),
           ),

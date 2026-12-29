@@ -27,6 +27,87 @@ import 'package:UangKu/widgets/picker_sheet_layout.dart';
 
 void main() {
   testWidgets(
+    'category tabs wrap in both directions and reveal the next icon',
+    (tester) async {
+      final picks = <int>[];
+      Future<void> show(double width) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: SizedBox(
+                width: width,
+                child: CategoryPickerTabs(
+                  allLabel: 'All',
+                  loopOnOverflow: true,
+                  groups: [
+                    for (var i = 1; i <= 7; i++)
+                      (label: 'Group $i', icon: Icons.home),
+                  ],
+                  onSelected: picks.add,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await show(390);
+      final strip = find.byType(CarouselView);
+      final bounds = tester.getRect(strip);
+      final first = tester.getCenter(find.byTooltip('All'));
+      final preview = find.byTooltip('Group 6');
+      expect(tester.getCenter(preview).dx, closeTo(bounds.right, 1));
+      expect(tester.getSize(preview).width, greaterThanOrEqualTo(48));
+      await tester.tapAt(bounds.centerRight - const Offset(10, 0));
+      await tester.pumpAndSettle();
+      expect(picks, [6]);
+      expect(
+        tester.getRect(preview).right,
+        lessThanOrEqualTo(bounds.right + 0.1),
+      );
+      expect(
+        tester.getCenter(find.byTooltip('Group 1')).dx,
+        closeTo(first.dx, 1),
+      );
+
+      for (final (dx, label) in [(110.0, 'Group 7'), (-110.0, 'Group 1')]) {
+        await tester.drag(strip, Offset(dx, 0));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getCenter(find.byTooltip(label)).dx,
+          closeTo(first.dx, 1),
+        );
+      }
+      expect(picks, [6]);
+      await show(540);
+      expect(strip, findsNothing);
+      expect(find.byTooltip('All').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Group 7').hitTestable(), findsOneWidget);
+      expect(
+        DefaultTabController.of(
+          tester.element(find.byTooltip('Group 6')),
+        ).index,
+        6,
+      );
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await show(320);
+      final narrow = tester.getRect(strip);
+      final next = find.byTooltip('Group 4');
+      expect(tester.getCenter(next).dx, closeTo(narrow.right, 1));
+      await tester.tapAt(narrow.centerRight - const Offset(10, 0));
+      await tester.pump();
+      expect(picks, [6, 4]);
+      expect(tester.getRect(next).right, lessThanOrEqualTo(narrow.right + 0.1));
+    },
+  );
+
+  testWidgets(
     'category selections use expense and income colors in both themes',
     (tester) async {
       final db = AppDatabase(NativeDatabase.memory());
@@ -242,95 +323,136 @@ void main() {
       (await db.customSelect('PRAGMA user_version').getSingle()).read<int>(
         'user_version',
       ),
-      1,
+      db.schemaVersion,
     );
   });
 
-  testWidgets('category emojis center their visible pixels', (tester) async {
-    const glyphs = CategoryGlyph.values;
-    const columns = 16;
-    const tileSize = AppDimensions.space32;
-    const pixelRatio = 2.0;
-    const gridKey = ValueKey('emoji-centering-grid');
-    final rows = (glyphs.length + columns - 1) ~/ columns;
-    tester.view.devicePixelRatio = pixelRatio;
-    tester.view.physicalSize = Size(
-      (columns + 1) * tileSize * pixelRatio,
-      (rows + 1) * tileSize * pixelRatio,
-    );
-    addTearDown(tester.view.reset);
+  test('category picker ignores large emoji shifts in any direction', () {
+    const size = PickerChoiceRow.iconDiameter / 2;
+    for (final shift in const [
+      Offset(0, -9),
+      Offset(-8, -8),
+      Offset(6, -7),
+      Offset(0, 9),
+    ]) {
+      expect(CategoryEmoji.safeCorrection(shift, size), Offset.zero);
+    }
+    const small = Offset(0, 2);
+    expect(CategoryEmoji.safeCorrection(small, size), small);
+    expect(CategoryEmoji.safeCorrection(small, 10), Offset.zero);
+  });
 
-    await tester.runAsync(() async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Center(
-            child: RepaintBoundary(
-              key: gridKey,
-              child: SizedBox(
-                width: columns * tileSize,
-                child: Wrap(
-                  children: [
-                    for (final (index, glyph) in glyphs.indexed)
-                      SizedBox.square(
-                        dimension: tileSize,
-                        child: Center(
-                          child: CategoryEmoji(
-                            glyph: glyph,
-                            size: index.isEven
-                                ? AppDimensions.iconSize
-                                : AppDimensions.space24,
+  for (final pixelRatio in [2.0, 2.625, 3.5]) {
+    testWidgets(
+      'category emojis center their visible pixels at ${pixelRatio}x',
+      (tester) async {
+        const glyphs = CategoryGlyph.values;
+        const columns = 16;
+        const tileSize = AppDimensions.space32;
+        const gridKey = ValueKey('emoji-centering-grid');
+        final rows = (glyphs.length + columns - 1) ~/ columns;
+        tester.view.devicePixelRatio = pixelRatio;
+        tester.view.physicalSize = Size(
+          (columns + 1) * tileSize * pixelRatio,
+          (rows + 1) * tileSize * pixelRatio,
+        );
+        addTearDown(tester.view.reset);
+
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Center(
+                child: RepaintBoundary(
+                  key: gridKey,
+                  child: SizedBox(
+                    width: columns * tileSize,
+                    child: Wrap(
+                      children: [
+                        for (final (index, glyph) in glyphs.indexed)
+                          SizedBox.square(
+                            dimension: tileSize,
+                            child: Center(
+                              child: CategoryEmoji(
+                                glyph: glyph,
+                                size: index.isEven
+                                    ? AppDimensions.iconSize
+                                    : AppDimensions.space24,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-      );
-      final measurements = tester.widgetList<FutureBuilder<Offset>>(
-        find.byType(FutureBuilder<Offset>),
-      );
-      expect(measurements, hasLength(glyphs.length));
-      await Future.wait(measurements.map((widget) => widget.future!));
-      await tester.pump();
+          );
+          final measurements = tester.widgetList<FutureBuilder<Offset>>(
+            find.byType(FutureBuilder<Offset>),
+          );
+          expect(measurements, hasLength(glyphs.length));
+          await Future.wait(measurements.map((widget) => widget.future!));
+          await tester.pump();
 
-      final boundary = tester.renderObject<RenderRepaintBoundary>(
-        find.byKey(gridKey),
-      );
-      final image = await boundary.toImage(pixelRatio: pixelRatio);
-      try {
-        final pixels = (await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        ))!;
-        final tilePixels = (tileSize * pixelRatio).round();
-        for (final (index, glyph) in glyphs.indexed) {
-          final tileX = (index % columns) * tilePixels;
-          final tileY = (index ~/ columns) * tilePixels;
-          var left = tilePixels;
-          var top = tilePixels;
-          var right = -1;
-          var bottom = -1;
-          for (var y = 0; y < tilePixels; y++) {
-            final row = (tileY + y) * image.width + tileX;
-            for (var x = 0; x < tilePixels; x++) {
-              if (pixels.getUint8((row + x) * 4 + 3) == 0) continue;
-              left = math.min(left, x);
-              top = math.min(top, y);
-              right = math.max(right, x);
-              bottom = y;
+          final boundary = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(gridKey),
+          );
+          final image = await boundary.toImage(pixelRatio: pixelRatio);
+          try {
+            final pixels = (await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            final tilePixels = (tileSize * pixelRatio).round();
+            for (final (index, glyph) in glyphs.indexed) {
+              final tileX = (index % columns) * tilePixels;
+              final tileY = (index ~/ columns) * tilePixels;
+              var left = tilePixels;
+              var top = tilePixels;
+              var right = -1;
+              var bottom = -1;
+              for (var y = 0; y < tilePixels; y++) {
+                final row = (tileY + y) * image.width + tileX;
+                for (var x = 0; x < tilePixels; x++) {
+                  if (pixels.getUint8((row + x) * 4 + 3) == 0) continue;
+                  left = math.min(left, x);
+                  top = math.min(top, y);
+                  right = math.max(right, x);
+                  bottom = y;
+                }
+              }
+              expect(right, greaterThanOrEqualTo(left), reason: glyph.name);
+              final size = index.isEven
+                  ? AppDimensions.iconSize
+                  : AppDimensions.space24;
+              final inset = ((tileSize - size) * pixelRatio / 2).floor();
+              expect(
+                math.min(left, top),
+                greaterThanOrEqualTo(inset),
+                reason: glyph.name,
+              );
+              expect(
+                math.max(right, bottom),
+                lessThan(tilePixels - inset),
+                reason: glyph.name,
+              );
+              expect(
+                left + right + 1,
+                closeTo(tilePixels, 2),
+                reason: glyph.name,
+              );
+              expect(
+                top + bottom + 1,
+                closeTo(tilePixels, 2),
+                reason: glyph.name,
+              );
             }
+          } finally {
+            image.dispose();
           }
-          expect(right, greaterThanOrEqualTo(left), reason: glyph.name);
-          expect(left + right + 1, closeTo(tilePixels, 2), reason: glyph.name);
-          expect(top + bottom + 1, closeTo(tilePixels, 2), reason: glyph.name);
-        }
-      } finally {
-        image.dispose();
-      }
-    });
-  });
+        });
+      },
+    );
+  }
 
   test('new emoji choices belong to their spending sections', () {
     const choices = {
@@ -475,8 +597,18 @@ void main() {
       await tester.tap(transportLabel);
       await tester.pumpAndSettle();
       expect(find.byTooltip('All categories'), findsOneWidget);
-      final tabs = tester.widget<TabBar>(find.byType(TabBar));
-      expect((tabs.indicator as ShapeDecoration).shape, isA<StadiumBorder>());
+      final indicator = tester.widget<AnimatedContainer>(
+        find
+            .descendant(
+              of: find.byType(CarouselView),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      expect(
+        (indicator.decoration as ShapeDecoration).shape,
+        isA<StadiumBorder>(),
+      );
       String firstGroup() => tester
           .widget<CategoryPickerTabs>(find.byType(CategoryPickerTabs))
           .groups

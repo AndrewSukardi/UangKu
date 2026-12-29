@@ -120,29 +120,23 @@ class CategoryPickerTabs extends StatelessWidget {
     required this.allLabel,
     required this.groups,
     required this.onSelected,
+    this.loopOnOverflow = false,
   });
 
   final String allLabel;
   final List<({String label, IconData icon})> groups;
   final ValueChanged<int> onSelected;
+  final bool loopOnOverflow;
+
+  static const _inset = AppDimensions.segmentedControlInset;
+  static const _halfGap = EdgeInsets.symmetric(horizontal: _inset / 2);
+  static const _indicatorPadding = EdgeInsets.symmetric(
+    horizontal: _inset / 2,
+    vertical: _inset,
+  );
 
   @override
   Widget build(BuildContext context) {
-    const inset = AppDimensions.segmentedControlInset;
-    const halfGap = EdgeInsets.symmetric(horizontal: inset / 2);
-    Widget tab(String label, IconData icon) => Tab(
-      height: AppDimensions.touchTarget,
-      icon: Pressable.feedback(
-        child: Tooltip(
-          message: label,
-          child: SizedBox.square(
-            dimension: AppDimensions.touchTarget,
-            child: Center(child: Icon(icon, size: AppDimensions.iconSize)),
-          ),
-        ),
-      ),
-    );
-
     return Padding(
       padding: AppDimensions.formHorizontalPadding,
       child: RaisedSurface(
@@ -150,36 +144,164 @@ class CategoryPickerTabs extends StatelessWidget {
           side: BorderSide(color: context.colors.outlineVariant),
         ),
         child: Padding(
-          padding: halfGap,
+          padding: _halfGap,
           child: DefaultTabController(
             length: groups.length + 1,
             animationDuration: AppMotion.transitionFor(context),
-            child: TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              labelPadding: halfGap,
-              dividerHeight: 0,
-              labelColor: context.colors.onPrimaryContainer,
-              unselectedLabelColor: context.colors.onSurfaceVariant,
-              splashBorderRadius: AppDimensions.controlRadius,
-              indicatorSize: TabBarIndicatorSize.tab,
-              indicatorWeight: 0,
-              indicatorPadding: const EdgeInsets.symmetric(
-                horizontal: inset / 2,
-                vertical: inset,
-              ),
-              indicator: ShapeDecoration(
-                color: context.colors.primaryContainer,
-                shape: const StadiumBorder(),
-              ),
-              onTap: onSelected,
-              tabs: [
-                tab(allLabel, PhosphorIconsRegular.squaresFour),
-                for (final group in groups) tab(group.label, group.icon),
-              ],
-            ),
+            child: LayoutBuilder(builder: _buildTrack),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildTrack(BuildContext context, BoxConstraints constraints) {
+    const minWidth = AppDimensions.touchTarget + _inset;
+    final entries = [
+      (label: allLabel, icon: PhosphorIconsRegular.squaresFour),
+      ...groups,
+    ];
+    if (loopOnOverflow) {
+      final controller = DefaultTabController.of(context);
+      final width = constraints.maxWidth;
+      // Keep the trailing icon centered on the edge, even after a swipe.
+      final fullTabs = (width / minWidth - 0.5).floor().clamp(
+        1,
+        entries.length,
+      );
+      final extent = width / (fullTabs + 0.5);
+
+      Widget tab(int index, {ScrollPosition? scroll}) => _CategoryLoopTab(
+        label: entries[index].label,
+        icon: entries[index].icon,
+        selected: index == controller.index,
+        onPressed: () {
+          if (scroll != null) {
+            final first = (scroll.pixels / extent).round();
+            if ((index - first) % entries.length == fullTabs) {
+              final target = (first + 1) * extent;
+              final duration = AppMotion.transitionFor(context);
+              if (duration == Duration.zero) {
+                scroll.jumpTo(target);
+              } else {
+                scroll.animateTo(
+                  target,
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                );
+              }
+            }
+          }
+          controller.index = index;
+          onSelected(index);
+        },
+      );
+
+      return SizedBox(
+        height: AppDimensions.touchTarget,
+        child: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            if (entries.length * minWidth <= width) {
+              return Row(
+                children: [
+                  for (var i = 0; i < entries.length; i++)
+                    SizedBox(width: minWidth, child: tab(i)),
+                ],
+              );
+            }
+            return CarouselView.builder(
+              infinite: true,
+              itemSnapping: true,
+              itemCount: entries.length,
+              itemExtent: extent,
+              shrinkExtent: extent,
+              itemBuilder: (context, index) =>
+                  tab(index, scroll: Scrollable.of(context).position),
+            );
+          },
+        ),
+      );
+    }
+
+    return TabBar(
+      isScrollable: true,
+      tabAlignment: TabAlignment.start,
+      labelPadding: _halfGap,
+      dividerHeight: 0,
+      labelColor: context.colors.onPrimaryContainer,
+      unselectedLabelColor: context.colors.onSurfaceVariant,
+      splashBorderRadius: AppDimensions.controlRadius,
+      indicatorSize: TabBarIndicatorSize.tab,
+      indicatorWeight: 0,
+      indicatorPadding: _indicatorPadding,
+      indicator: ShapeDecoration(
+        color: context.colors.primaryContainer,
+        shape: const StadiumBorder(),
+      ),
+      onTap: onSelected,
+      tabs: [
+        for (final entry in entries)
+          Tab(
+            height: AppDimensions.touchTarget,
+            icon: Pressable.feedback(
+              child: Tooltip(
+                message: entry.label,
+                child: SizedBox.square(
+                  dimension: AppDimensions.touchTarget,
+                  child: Center(
+                    child: Icon(entry.icon, size: AppDimensions.iconSize),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _CategoryLoopTab extends StatelessWidget {
+  const _CategoryLoopTab({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      selected: selected,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Padding(
+            padding: CategoryPickerTabs._indicatorPadding,
+            child: AnimatedContainer(
+              duration: AppMotion.transitionFor(context),
+              curve: Curves.easeOutCubic,
+              decoration: ShapeDecoration(
+                color: selected ? colors.primaryContainer : Colors.transparent,
+                shape: const StadiumBorder(),
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: onPressed,
+            tooltip: label,
+            color: selected
+                ? colors.onPrimaryContainer
+                : colors.onSurfaceVariant,
+            icon: Icon(icon, size: AppDimensions.iconSize),
+          ),
+        ],
       ),
     );
   }
