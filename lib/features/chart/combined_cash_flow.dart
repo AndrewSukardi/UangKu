@@ -43,6 +43,7 @@ class CombinedCashFlow {
         groups[tx.categoryId] = CategoryTotal(
           categoryId: tx.categoryId,
           categoryName: entry.category?.name,
+          categorySortOrder: entry.category?.sortOrder,
           currency: master,
           totalMinor: (groups[tx.categoryId]?.totalMinor ?? 0) + value,
         );

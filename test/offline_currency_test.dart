@@ -561,6 +561,12 @@ void main() {
         expect(find.text('Spending by currency'), findsOneWidget);
         expect(find.text('Rp 660.000 / Rp 700.000'), findsOneWidget);
         expect(find.text('Rp 660.000 (100%)'), findsOneWidget);
+        await tester.tap(find.byTooltip('Filter analytics'));
+        await tester.pumpAndSettle();
+        await tap('Dollars');
+        await tap('Show 1 transaction');
+        expect(find.text('Rp 160.000 / Rp 700.000'), findsOneWidget);
+        expect(find.text('Rp 160.000 (100%)'), findsOneWidget);
         await tester.tap(find.text('USD').first);
         await tester.pumpAndSettle();
         expect(find.text('Spending by currency'), findsNothing);

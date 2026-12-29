@@ -10,6 +10,7 @@ import 'package:UangKu/core/providers/local_day.dart';
 import 'package:UangKu/theme/theme_extensions.dart';
 import 'package:UangKu/widgets/action_footer.dart';
 import 'package:UangKu/widgets/app_date_picker.dart';
+import 'package:UangKu/widgets/category_filter.dart';
 import 'package:UangKu/widgets/filter_pill.dart';
 import 'package:UangKu/widgets/picker_choice_row.dart';
 import 'package:UangKu/widgets/picker_sheet.dart';
@@ -20,7 +21,7 @@ import 'package:UangKu/widgets/wallet_icon.dart';
 import 'package:UangKu/widgets/wallet_picker_row.dart';
 
 /// The preview and the returned value are built from the same draft.
-class MultiSelectFilterSheet<T extends Enum, F extends Object>
+class MultiSelectFilterSheet<T extends Object, F extends Object>
     extends ConsumerStatefulWidget {
   const MultiSelectFilterSheet({
     super.key,
@@ -28,28 +29,37 @@ class MultiSelectFilterSheet<T extends Enum, F extends Object>
     required this.title,
     required this.typeLabel,
     required this.typeOptions,
-    required this.monthOptions,
-    required this.monthHint,
+    this.allTypesLabel,
+    this.walletGroup,
+    this.monthOptions = const [],
+    this.monthHint,
     required this.initialTypes,
     required this.initialWallets,
-    required this.initialMonths,
-    required this.initialRange,
+    this.initialCategories,
+    this.initialMonths = const {},
+    this.initialRange,
     required this.createFilter,
     required this.resultLabel,
   });
 
   /// Leave only the drag handle and spacing around the filter groups.
   final bool minimal;
-  final String title, typeLabel, monthHint;
+  final String title, typeLabel;
+  final String? monthHint, allTypesLabel;
+
+  /// A single-choice grouping of wallets, such as their currency.
+  final T Function(Wallet)? walletGroup;
   final Map<T, String> typeOptions;
   final Iterable<DateTime> monthOptions;
   final Set<T> initialTypes;
   final Set<int> initialWallets;
+  final Set<int>? initialCategories;
   final Set<DateTime> initialMonths;
   final DateTimeRange? initialRange;
   final F Function(
     Set<T> types,
     Set<int> wallets,
+    Set<int> categories,
     Set<DateTime> months,
     DateTimeRange? range,
   )
@@ -61,10 +71,11 @@ class MultiSelectFilterSheet<T extends Enum, F extends Object>
       _MultiSelectFilterSheetState<T, F>();
 }
 
-class _MultiSelectFilterSheetState<T extends Enum, F extends Object>
+class _MultiSelectFilterSheetState<T extends Object, F extends Object>
     extends ConsumerState<MultiSelectFilterSheet<T, F>> {
   late Set<T> _types = widget.initialTypes;
   late Set<int> _wallets = widget.initialWallets;
+  late Set<int> _categories = widget.initialCategories ?? const {};
   late Set<DateTime> _months = widget.initialMonths;
   late DateTimeRange? _range = widget.initialRange;
 
@@ -169,7 +180,41 @@ class _MultiSelectFilterSheetState<T extends Enum, F extends Object>
         },
       ),
     );
-    if (mounted && result != null) setState(() => _wallets = result);
+    if (mounted && result != null) _selectWallets(result, items);
+  }
+
+  void _selectWallets(Set<int> ids, List<WalletWithIcon> items) {
+    setState(() {
+      _wallets = ids;
+      final group = widget.walletGroup;
+      if (group != null &&
+          _types.isNotEmpty &&
+          items.any(
+            (item) =>
+                ids.contains(item.wallet.id) &&
+                !_types.contains(group(item.wallet)),
+          )) {
+        _types = {};
+      }
+    });
+  }
+
+  void _selectType(T type, List<WalletWithIcon> items) {
+    setState(() {
+      final group = widget.walletGroup;
+      if (group != null) {
+        _types = {type};
+        _wallets = {
+          for (final item in items)
+            if (_wallets.contains(item.wallet.id) && group(item.wallet) == type)
+              item.wallet.id,
+        };
+      } else {
+        _types = {..._types};
+        _toggle(_types, type);
+        if (_types.length == widget.typeOptions.length) _types = {};
+      }
+    });
   }
 
   static void _toggle<V>(Set<V> values, V value) {
@@ -209,11 +254,21 @@ class _MultiSelectFilterSheetState<T extends Enum, F extends Object>
       ),
     };
     final custom = _range != null && !presets.containsValue(_range);
+    final categories = widget.initialCategories == null
+        ? null
+        : ref.watch(filterCategoriesProvider);
     final active =
         (_types.isEmpty ? 0 : 1) +
         (_wallets.isEmpty ? 0 : 1) +
+        (_categories.isEmpty ? 0 : 1) +
         (_range == null && _months.isEmpty ? 0 : 1);
-    final filter = widget.createFilter(_types, _wallets, _months, _range);
+    final filter = widget.createFilter(
+      _types,
+      _wallets,
+      _categories,
+      _months,
+      _range,
+    );
     final label = widget.resultLabel(ref, filter);
     const divider = Divider(height: 1);
     return Column(
@@ -236,10 +291,12 @@ class _MultiSelectFilterSheetState<T extends Enum, F extends Object>
                 if (widget.typeOptions.isNotEmpty)
                   _FilterGroup(
                     label: widget.typeLabel,
-                    hint: context.tr('Select one or more'),
+                    hint: widget.walletGroup == null
+                        ? context.tr('Select one or more')
+                        : null,
                     children: [
                       FilterPill(
-                        label: context.tr('All types'),
+                        label: widget.allTypesLabel ?? context.tr('All types'),
                         selected: _types.isEmpty,
                         onPressed: () => setState(() => _types = {}),
                       ),
@@ -247,13 +304,7 @@ class _MultiSelectFilterSheetState<T extends Enum, F extends Object>
                         FilterPill(
                           label: entry.value,
                           selected: _types.contains(entry.key),
-                          onPressed: () => setState(() {
-                            _types = {..._types};
-                            _toggle(_types, entry.key);
-                            if (_types.length == widget.typeOptions.length) {
-                              _types = {};
-                            }
-                          }),
+                          onPressed: () => _selectType(entry.key, wallets),
                         ),
                     ],
                   ),
@@ -279,10 +330,11 @@ class _MultiSelectFilterSheetState<T extends Enum, F extends Object>
                             size: AppDimensions.space16,
                           ),
                           selected: _wallets.contains(item.wallet.id),
-                          onPressed: () => setState(() {
-                            _wallets = {..._wallets};
-                            _toggle(_wallets, item.wallet.id);
-                          }),
+                          onPressed: () {
+                            final ids = {..._wallets};
+                            _toggle(ids, item.wallet.id);
+                            _selectWallets(ids, wallets);
+                          },
                         ),
                     if (wallets.length > 6)
                       FilterPill(
@@ -296,48 +348,66 @@ class _MultiSelectFilterSheetState<T extends Enum, F extends Object>
                       ),
                   ],
                 ),
-                _FilterGroup(
-                  label: context.tr('Date range'),
-                  children: [
-                    FilterPill(
-                      label: context.tr('All dates'),
-                      selected: _range == null && _months.isEmpty,
-                      onPressed: () => _setRange(null),
-                    ),
-                    for (final entry in presets.entries)
+                if (categories != null)
+                  _FilterGroup(
+                    label: context.tr('Category'),
+                    hint: context.tr('Select one or more'),
+                    children:
+                        categories.value?.pills(
+                          context,
+                          _categories,
+                          (ids) => setState(() => _categories = ids),
+                        ) ??
+                        [
+                          if (categories.hasError)
+                            Text(context.tr('Could not load categories'))
+                          else
+                            const LinearProgressIndicator(),
+                        ],
+                  ),
+                if (widget.monthHint != null)
+                  _FilterGroup(
+                    label: context.tr('Date range'),
+                    children: [
                       FilterPill(
-                        label: entry.key,
-                        selected: _range == entry.value,
-                        onPressed: () => _setRange(entry.value),
+                        label: context.tr('All dates'),
+                        selected: _range == null && _months.isEmpty,
+                        onPressed: () => _setRange(null),
                       ),
-                    FilterPill(
-                      label: custom
-                          ? _rangeLabel(_range!)
-                          : context.tr('Custom'),
-                      icon: const Icon(
-                        PhosphorIconsRegular.calendarBlank,
-                        size: AppDimensions.space16,
+                      for (final entry in presets.entries)
+                        FilterPill(
+                          label: entry.key,
+                          selected: _range == entry.value,
+                          onPressed: () => _setRange(entry.value),
+                        ),
+                      FilterPill(
+                        label: custom
+                            ? _rangeLabel(_range!)
+                            : context.tr('Custom'),
+                        icon: const Icon(
+                          PhosphorIconsRegular.calendarBlank,
+                          size: AppDimensions.space16,
+                        ),
+                        selected: custom,
+                        onPressed: _pickRange,
                       ),
-                      selected: custom,
-                      onPressed: _pickRange,
-                    ),
-                    FilterPill(
-                      label: switch (_months.length) {
-                        0 => context.tr('Months'),
-                        1 => DateFormat.yMMMM(
-                          appLocaleName,
-                        ).format(_months.single),
-                        _ => context.tr('{0} months', [_months.length]),
-                      },
-                      icon: const Icon(
-                        PhosphorIconsRegular.calendarDots,
-                        size: AppDimensions.space16,
+                      FilterPill(
+                        label: switch (_months.length) {
+                          0 => context.tr('Months'),
+                          1 => DateFormat.yMMMM(
+                            appLocaleName,
+                          ).format(_months.single),
+                          _ => context.tr('{0} months', [_months.length]),
+                        },
+                        icon: const Icon(
+                          PhosphorIconsRegular.calendarDots,
+                          size: AppDimensions.space16,
+                        ),
+                        selected: _months.isNotEmpty,
+                        onPressed: () => _pickMonths(today),
                       ),
-                      selected: _months.isNotEmpty,
-                      onPressed: () => _pickMonths(today),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
               ].staggered(dy: 0),
             ),
           ),
@@ -354,7 +424,7 @@ class _MultiSelectFilterSheetState<T extends Enum, F extends Object>
               TextButton(
                 onPressed: () => Navigator.pop(
                   context,
-                  widget.createFilter(<T>{}, {}, {}, null),
+                  widget.createFilter(<T>{}, {}, {}, {}, null),
                 ),
                 child: Text(context.tr('Reset')),
               ),

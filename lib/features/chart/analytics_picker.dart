@@ -73,32 +73,43 @@ class AnalyticsPicker extends StatelessWidget {
         minimumSize: const Size(0, AppDimensions.touchTarget),
         foregroundColor: colors.onSurface,
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: AppDimensions.space8,
-        children: [
-          if (!custom)
-            Icon(
-              PhosphorIconsRegular.calendarBlank,
-              size: 16,
-              color: context.extra.primaryAction,
-            ),
-          Flexible(
-            fit: custom ? FlexFit.tight : FlexFit.loose,
-            child: Text(
-              label,
-              textAlign: custom ? TextAlign.left : TextAlign.center,
-              style: context.text.labelMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context);
+          final compact =
+              period == AnalyticsPeriod.week &&
+              constraints.maxWidth < scale.scale(240);
+          final showCalendar =
+              !custom && (!compact || constraints.maxWidth >= scale.scale(202));
+          final style = compact
+              ? context.text.labelSmall
+              : context.text.labelMedium;
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: compact ? AppDimensions.space4 : AppDimensions.space8,
+            children: [
+              if (showCalendar)
+                Icon(
+                  PhosphorIconsRegular.calendarBlank,
+                  size: 16,
+                  color: context.extra.primaryAction,
+                ),
+              Flexible(
+                fit: custom ? FlexFit.tight : FlexFit.loose,
+                child: Text(
+                  label,
+                  textAlign: custom ? TextAlign.left : TextAlign.center,
+                  style: style?.copyWith(fontWeight: FontWeight.w600),
+                ),
               ),
-            ),
-          ),
-          Icon(
-            PhosphorIconsRegular.caretDown,
-            size: 14,
-            color: colors.onSurfaceVariant,
-          ),
-        ],
+              Icon(
+                PhosphorIconsRegular.caretDown,
+                size: 14,
+                color: colors.onSurfaceVariant,
+              ),
+            ],
+          );
+        },
       ),
     );
     return RaisedSurface(

@@ -132,7 +132,7 @@ class DebtFilterSheet extends ConsumerWidget {
       initialWallets: initial.walletIds,
       initialMonths: initial.months,
       initialRange: initial.range,
-      createFilter: (types, wallets, months, range) => DebtFilters(
+      createFilter: (types, wallets, _, months, range) => DebtFilters(
         types: types,
         walletIds: wallets,
         months: months,

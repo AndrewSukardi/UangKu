@@ -28,7 +28,7 @@ class ChartTransactions extends ConsumerWidget {
     this.showDayHeading = true,
   });
 
-  final List<TransactionListItem> entries;
+  final List<TransactionDetails<Wallet?>> entries;
   final List<WalletOpening> openings;
   final Map<String, Currency> currencies;
   final int? walletId;
@@ -37,7 +37,7 @@ class ChartTransactions extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    Widget row(TransactionListItem entry) => ChartTransactionRow(
+    Widget row(TransactionDetails<Wallet?> entry) => ChartTransactionRow(
       key: ValueKey(entry.tx.id),
       entry: entry,
       currencies: currencies,
@@ -86,7 +86,7 @@ class ChartTransactionRow extends StatelessWidget {
     required this.walletId,
   });
 
-  final TransactionListItem entry;
+  final TransactionDetails<Wallet?> entry;
   final String? dayLabel;
   final int? walletId;
   final Map<String, Currency> currencies;
@@ -94,7 +94,6 @@ class ChartTransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tx = entry.tx;
-    final wallet = entry.wallet;
     final destination = entry.toWallet;
     final transfer = tx.type == TxType.transfer;
     final incoming = entry.incomingFor(walletId);
@@ -108,7 +107,7 @@ class ChartTransactionRow extends StatelessWidget {
     final received =
         incoming == null &&
             destination != null &&
-            destination.currency != wallet.currency
+            destination.currency != entry.sourceCurrency
         ? chartMoney(
             tx.toAmountMinor ?? tx.amountMinor,
             currencies[destination.currency],
@@ -125,7 +124,7 @@ class ChartTransactionRow extends StatelessWidget {
       ),
     );
 
-    final detail = transfer ? title : wallet.name;
+    final detail = transfer ? title : entry.walletName;
     return InkWell(
       onTap: preview,
       child: HistoryTransactionRow(
@@ -237,7 +236,7 @@ class TransactionSummary extends ConsumerWidget {
                   decoration: ShapeDecoration(
                     color: compact
                         ? context.colors.primaryContainer
-                        : context.colors.surface,
+                        : context.controlColor,
                     shape: const StadiumBorder(),
                   ),
                   child: Padding(

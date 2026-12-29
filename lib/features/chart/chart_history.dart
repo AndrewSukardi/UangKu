@@ -125,21 +125,6 @@ final _openingsProvider = Provider.autoDispose<List<WalletOpening>>((ref) {
   ];
 });
 
-final _historyCountProvider = StreamProvider.autoDispose
-    .family<int, TransactionFilter>(
-      (ref, query) => ref
-          .watch(transactionsDaoProvider)
-          .watchHistoryCount(
-            from: query.from,
-            toExclusive: query.toExclusive,
-            walletId: query.walletId,
-            walletIds: query.walletIds,
-            types: query.types,
-            includeLoans: query.includeLoans,
-            months: query.months,
-          ),
-    );
-
 class TransactionHistoryPage extends ConsumerStatefulWidget {
   const TransactionHistoryPage({super.key, this.initialWalletId});
 
@@ -202,7 +187,7 @@ class ChartHistory extends ConsumerWidget {
               initialWallets: filter.walletIds,
               initialMonths: filter.months,
               initialRange: filter.dates,
-              createFilter: (types, wallets, months, range) =>
+              createFilter: (types, wallets, _, months, range) =>
                   ChartHistoryFilter.selection(
                     types: types,
                     walletIds: wallets,
@@ -211,7 +196,7 @@ class ChartHistory extends ConsumerWidget {
                   ),
               resultLabel: (ref, draft) {
                 final count = ref
-                    .watch(_historyCountProvider(draft.query))
+                    .watch(transactionCountProvider(draft.query))
                     .value;
                 if (count == null) return null;
                 final openings = ref
@@ -277,7 +262,8 @@ class ChartHistory extends ConsumerWidget {
           ),
           DecoratedSliver(
             decoration: BoxDecoration(
-              color: context.theme.scaffoldBackgroundColor,
+              color:
+                  context.glass?.inset ?? context.theme.scaffoldBackgroundColor,
               borderRadius: AppDimensions.sheetRadius,
             ),
             sliver: SliverMainAxisGroup(

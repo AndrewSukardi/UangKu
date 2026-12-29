@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'package:UangKu/core/database/app_database.dart';
+import 'package:UangKu/core/database/exchange_rates.dart';
 import 'support/wallet_fixture.dart';
 import 'package:UangKu/core/providers/database_providers.dart';
 import 'package:UangKu/core/providers/local_day.dart';
@@ -28,6 +29,274 @@ import 'package:UangKu/widgets/reveal.dart';
 
 void main() {
   setUp(() => initializeDateFormatting('en'));
+
+  testWidgets('Analytics combines category branches, wallets and currency', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await tester.runAsync(() async {
+      final cash = (await createCashWallet(db)).id;
+      final bank = await db.walletsDao.addWallet(
+        name: 'Bank',
+        type: WalletType.bank,
+        currency: 'IDR',
+      );
+      final usd = await db.walletsDao.addWallet(
+        name: 'Dollars',
+        type: WalletType.cash,
+        currency: 'USD',
+      );
+      final categories = await db.select(db.categories).get();
+      int id(String name) => categories.firstWhere((c) => c.name == name).id;
+      for (final (wallet, category, amount) in [
+        (cash, 'Food & Drink', 3000),
+        (cash, 'Coffee', 1000),
+        (cash, 'Transport', 6000),
+        (bank, 'Coffee', 2000),
+        (usd, 'Coffee', 200),
+      ]) {
+        await db.transactionsDao.addEntry(
+          type: TxType.expense,
+          walletId: wallet,
+          categoryId: id(category),
+          amountMinor: amount,
+          occurredAt: DateTime.now(),
+        );
+      }
+      for (final name in ['Food & Drink', 'Transport']) {
+        await db.budgetsDao.addBudget(
+          name: '$name limit',
+          categoryId: id(name),
+          currency: 'IDR',
+          amountMinor: 20000,
+          period: BudgetPeriod.monthly,
+        );
+      }
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: MaterialApp(theme: AppTheme.dark, home: const AnalyticsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    Finder pill(String name) => find.widgetWithText(FilterPill, name);
+    final filter = find.byTooltip('Filter analytics');
+    await tap(filter);
+    expect(
+      tester.getTopLeft(find.text('Category')).dy,
+      greaterThan(tester.getTopLeft(find.text('Wallet')).dy),
+    );
+    await tap(pill('Food & Drink'));
+    expect(find.text('Show 3 transactions'), findsOneWidget);
+    await tap(pill('Cash'));
+    expect(find.text('3 active'), findsOneWidget);
+    await tap(find.text('Show 2 transactions'));
+    expect(find.text('- Rp 4.000'), findsOneWidget);
+    expect(find.text('Rp 4.000 / Rp 20.000'), findsOneWidget);
+    expect(find.text('Transport limit'), findsNothing);
+    await tap(filter);
+    await tap(pill('Transport'));
+    expect(find.text('Show 3 transactions'), findsOneWidget);
+    await tap(pill('Transport'));
+    await tap(pill('Choose categories'));
+    await tester.enterText(find.byType(TextField), 'coffee');
+    await tester.pumpAndSettle();
+    await tap(find.widgetWithText(PickerChoiceRow, 'Coffee'));
+    await tap(find.text('Apply'));
+    expect(tester.widget<FilterPill>(pill('Food & Drink')).selected, isFalse);
+    expect(tester.widget<FilterPill>(pill('Coffee')).selected, isTrue);
+    await tap(find.text('Show 1 transaction'));
+    expect(find.text('- Rp 1.000'), findsOneWidget);
+    expect(find.text('Rp 1.000 (100%)'), findsOneWidget);
+    expect(find.text('Rp 1.000 / Rp 20.000'), findsOneWidget);
+    await tap(filter);
+    await tap(find.text('Reset'));
+    expect(find.text('- Rp 12.000'), findsOneWidget);
+    expect(find.text(r'- $ 2,00'), findsOneWidget);
+    await tester.runAsync(() => db.saveRate('USD', 'IDR', '16000'));
+    await tester.pumpAndSettle();
+    await tap(filter);
+    await tap(pill('Food & Drink'));
+    await tap(find.text('Show 4 transactions'));
+    expect(find.text('Combined'), findsOneWidget);
+    expect(find.text('- Rp 38.000'), findsOneWidget);
+    expect(find.text('Rp 35.000 (92%)'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Analytics hides currency when all wallets use the same code', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await tester.runAsync(() async {
+      await createCashWallet(db);
+      await db.walletsDao.addWallet(
+        name: 'Everyday bank',
+        type: WalletType.bank,
+        currency: 'IDR',
+      );
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: MaterialApp(theme: AppTheme.light, home: const AnalyticsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Filter analytics'));
+    await tester.pumpAndSettle();
+    expect(find.text('Currency'), findsNothing);
+    expect(find.text('All currencies'), findsNothing);
+    expect(find.widgetWithText(FilterPill, 'IDR'), findsNothing);
+    expect(find.text('1 active'), findsNothing);
+    await tester.tap(find.widgetWithText(FilterPill, 'Cash'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 active'), findsOneWidget);
+    await tester.tap(find.text('Show 0 transactions'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(PhosphorIconsFill.funnel), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Analytics filters the selected period by wallet and currency', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final now = DateTime.now();
+    await tester.runAsync(() async {
+      final cash = await createCashWallet(db);
+      final bank = await db.walletsDao.addWallet(
+        name: 'Everyday bank',
+        type: WalletType.bank,
+        currency: 'IDR',
+      );
+      final travel = await db.walletsDao.addWallet(
+        name: 'Travel',
+        type: WalletType.cash,
+        currency: 'USD',
+      );
+      final categories = await db.select(db.categories).get();
+      final food = categories.firstWhere((c) => c.name == 'Food & Drink').id;
+      final bus = categories.firstWhere((c) => c.name == 'Transport').id;
+      for (final (id, amount, category, date) in [
+        (cash.id, 3000, food, now),
+        (bank, 8000, bus, now),
+        (travel, 250, food, now),
+        (cash.id, 1500, food, DateTime(now.year, now.month, 0)),
+        (bank, 1000, bus, DateTime(now.year, now.month, 0)),
+      ]) {
+        await db.transactionsDao.addEntry(
+          type: TxType.expense,
+          walletId: id,
+          amountMinor: amount,
+          occurredAt: date,
+          categoryId: category,
+        );
+      }
+      await db.transactionsDao.addTransfer(
+        fromWalletId: cash.id,
+        toWalletId: bank,
+        amountMinor: 100,
+        occurredAt: now,
+      );
+      await db.budgetsDao.addBudget(
+        name: 'Daily costs',
+        currency: 'IDR',
+        amountMinor: 20000,
+        period: BudgetPeriod.monthly,
+      );
+      await db.budgetsDao.addBudget(
+        name: 'Bank only',
+        currency: 'IDR',
+        amountMinor: 30000,
+        period: BudgetPeriod.monthly,
+        walletIds: {bank},
+      );
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: MaterialApp(theme: AppTheme.light, home: const AnalyticsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder f) async {
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    final filter = find.byTooltip('Filter analytics');
+    Finder pill(String label) => find.widgetWithText(FilterPill, label);
+    expect(
+      tester.getRect(filter).left,
+      greaterThan(tester.getRect(find.byType(AnalyticsPicker)).right),
+    );
+    expect(find.text('- Rp 11.000'), findsOneWidget);
+    await tap(filter);
+    expect(find.text('Currency'), findsOneWidget);
+    expect(pill('All currencies'), findsOneWidget);
+    expect(find.text('Date range'), findsNothing);
+    expect(find.text('Show 2 transactions'), findsOneWidget);
+    await tap(pill('Cash'));
+    expect(find.text('2 active'), findsOneWidget);
+    await tap(find.text('Show 1 transaction'));
+    expect(find.text('- Rp 3.000'), findsOneWidget);
+    expect(find.text('100% more spent'), findsOneWidget);
+    expect(find.text('Rp 3.000 (100%)'), findsOneWidget);
+    expect(find.text('Rp 3.000 / Rp 20.000'), findsOneWidget);
+    expect(find.text('Bank only'), findsNothing);
+    await tap(filter);
+    await tap(pill('Everyday bank'));
+    expect(find.text('Show 2 transactions'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 8));
+    await tester.pumpAndSettle();
+    expect(find.text('- Rp 3.000'), findsOneWidget);
+    await tap(find.text('Week'));
+    expect(find.text('Rp 3.000 / Rp 20.000'), findsNothing);
+    await tap(filter);
+    expect(tester.widget<FilterPill>(pill('Cash')).selected, isTrue);
+    await tap(pill('USD'));
+    expect(tester.widget<FilterPill>(pill('All wallets')).selected, isTrue);
+    await tap(find.text('Show 1 transaction'));
+    expect(find.text(r'- $ 2,50'), findsOneWidget);
+    expect(
+      tester.widget<CurrencyFilter>(find.byType(CurrencyFilter)).selected,
+      'USD',
+    );
+    await tap(find.text('Month'));
+    await tap(filter);
+    await tap(find.text('Reset'));
+    expect(find.text('- Rp 11.000'), findsOneWidget);
+    expect(find.text(r'- $ 2,50'), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsRegular.funnel), findsOneWidget);
+    await tap(find.text('Custom'));
+    await tap(filter);
+    expect(find.text('Apply filters'), findsOneWidget);
+    await tap(pill('Cash'));
+    await tap(find.text('Apply filters'));
+    expect(find.text('Select date range'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('all-wallet history groups transfers and shows both currencies', (
     tester,

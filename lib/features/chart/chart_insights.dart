@@ -20,9 +20,42 @@ import 'package:UangKu/theme/theme_extensions.dart';
 import 'package:UangKu/widgets/money_text.dart';
 import 'package:UangKu/widgets/app_date_picker.dart';
 import 'package:UangKu/widgets/currency_filter.dart';
+import 'package:UangKu/widgets/category_filter.dart';
 
 import 'analytics_period.dart';
 import 'chart_components.dart';
+
+class AnalyticsScope {
+  const AnalyticsScope(
+    this.walletIds,
+    this.categoryIds,
+    this.budgetCategoryIds,
+  );
+
+  final Set<int> walletIds;
+  final Set<int> categoryIds;
+  final Set<int> budgetCategoryIds;
+  bool get isEmpty => walletIds.isEmpty && categoryIds.isEmpty;
+}
+
+final analyticsScopeProvider = Provider.autoDispose
+    .family<AnalyticsScope, ({Set<int> wallets, Set<int> categories})>((
+      ref,
+      selection,
+    ) {
+      final (:wallets, :categories) = selection;
+      if (categories.isEmpty) {
+        return AnalyticsScope(wallets, const {}, const {});
+      }
+      final tree = ref.watch(filterCategoriesProvider).value;
+      final matches = tree?.matching(categories) ?? categories;
+      // A child's spending also counts toward its ancestors' budgets.
+      return AnalyticsScope(wallets, matches, {
+        ...matches,
+        if (tree != null)
+          for (final id in categories) ...tree.ancestors(id),
+      });
+    });
 
 // Reuse the database's grouped totals, including for multi-year views.
 typedef _Range = ({DateTime start, DateTime end});
@@ -30,23 +63,34 @@ typedef _Range = ({DateTime start, DateTime end});
 final _summaries = StreamProvider.autoDispose
     .family<
       List<List<PeriodSummary>>,
-      ({AnalyticsPeriod period, DateTimeRange range})
+      ({AnalyticsPeriod period, DateTimeRange range, AnalyticsScope scope})
     >((ref, selection) {
-      final (:period, :range) = selection;
-      return ref.watch(transactionsDaoProvider).watchSummaries([
-        for (final bucket in period.bucketsFor(range)) _dates(bucket),
-        if (period != AnalyticsPeriod.custom)
-          (start: period.shift(range.start, -1), end: range.start),
-      ]);
+      final (:period, :range, :scope) = selection;
+      return ref
+          .watch(transactionsDaoProvider)
+          .watchSummaries(
+            [
+              for (final bucket in period.bucketsFor(range)) _dates(bucket),
+              if (period != AnalyticsPeriod.custom)
+                (start: period.shift(range.start, -1), end: range.start),
+            ],
+            walletIds: scope.walletIds,
+            categoryIds: scope.categoryIds,
+          );
     });
 
 // Reuse per-entry conversions across rebuilds caused by unrelated feeds.
 final _combined = Provider.autoDispose
     .family<
       AsyncValue<CombinedCashFlow>,
-      ({AnalyticsPeriod period, DateTimeRange range, String master})
+      ({
+        AnalyticsPeriod period,
+        DateTimeRange range,
+        String master,
+        AnalyticsScope scope,
+      })
     >((ref, selection) {
-      final (:period, :range, :master) = selection;
+      final (:period, :range, :master, :scope) = selection;
       final rates = ref.watch(rateBookProvider);
       final entries = ref.watch(
         transactionsProvider(
@@ -56,6 +100,8 @@ final _combined = Provider.autoDispose
                 : period.shift(range.start, -1),
             toExclusive: range.endExclusive,
             types: const {TxType.expense, TxType.income},
+            walletIds: scope.walletIds,
+            categoryIds: scope.categoryIds,
           ),
         ),
       );
@@ -75,26 +121,110 @@ final _combined = Provider.autoDispose
     });
 
 final _categories = StreamProvider.autoDispose
-    .family<List<CategoryTotal>, _Range>(
-      (ref, range) => ref
+    .family<List<CategoryTotal>, ({_Range dates, AnalyticsScope scope})>(
+      (ref, filter) => ref
           .watch(transactionsDaoProvider)
           .watchTotalsByCategory(
             type: TxType.expense,
-            from: range.start,
-            toExclusive: range.end,
+            from: filter.dates.start,
+            toExclusive: filter.dates.end,
+            walletIds: filter.scope.walletIds,
+            categoryIds: filter.scope.categoryIds,
           ),
     );
 
 final _rangeBudgets = StreamProvider.autoDispose
-    .family<List<BudgetProgress>, ({_Range dates, BudgetPeriod period})>(
+    .family<
+      List<BudgetProgress>,
+      ({_Range dates, BudgetPeriod period, AnalyticsScope scope})
+    >(
       (ref, filter) => ref
           .watch(budgetsDaoProvider)
           .watchRangeProgress(
             from: filter.dates.start,
             toExclusive: filter.dates.end,
             period: filter.period,
+            walletIds: filter.scope.walletIds,
+            categoryIds: filter.scope.categoryIds,
           ),
     );
+
+final _filteredBudgets = StreamProvider.autoDispose
+    .family<List<Budget>, AnalyticsScope>(
+      (ref, scope) => ref
+          .watch(budgetsDaoProvider)
+          .watchBudgets(
+            walletIds: scope.walletIds,
+            categoryIds: scope.budgetCategoryIds,
+          ),
+    );
+
+AsyncValue<List<Budget>> _budgets(WidgetRef ref, AnalyticsScope scope) =>
+    scope.isEmpty
+    ? ref.watch(activeBudgetsProvider)
+    : ref.watch(_filteredBudgets(scope));
+
+typedef AnalyticsCurrencies = ({
+  List<String> codes,
+  String preferred,
+  Set<String> missing,
+  bool combine,
+});
+
+// Both the sheet and the quick currency buttons use the same options.
+AnalyticsCurrencies analyticsCurrencies(
+  WidgetRef ref,
+  AnalyticsPeriod period,
+  DateTimeRange? range,
+  AnalyticsScope scope,
+  String? currency,
+) {
+  final preferred = ref.watch(settingProvider(defaultCurrencyKey)) ?? 'IDR';
+  final wallets =
+      ref
+          .watch(
+            walletsWithIconProvider(const WalletFilter(includeArchived: true)),
+          )
+          .value ??
+      const <WalletWithIcon>[];
+  final budgets = _budgets(ref, scope).value ?? const <Budget>[];
+  final feeds = range == null
+      ? null
+      : ref
+            .watch(_summaries((period: period, range: range, scope: scope)))
+            .value;
+  final codes = {
+    for (final item in wallets)
+      if (scope.walletIds.isEmpty
+          ? !item.wallet.isArchived || item.wallet.currency == currency
+          : scope.walletIds.contains(item.wallet.id))
+        item.wallet.currency,
+    if (feeds != null)
+      for (final feed in feeds.take(
+        period == AnalyticsPeriod.custom ? feeds.length : feeds.length - 1,
+      ))
+        for (final total in feed) total.currency,
+    if (scope.walletIds.isEmpty)
+      for (final budget in budgets) budget.currency,
+  }.toList();
+  if (codes.isEmpty) codes.add(preferred);
+  final rates = ref.watch(rateBookProvider);
+  final foreign = codes.where((code) => code != preferred);
+  final missing = {
+    for (final code in foreign)
+      if (rates.value?.rate(code, preferred) == null) code,
+  };
+  final combine =
+      missing.isEmpty &&
+      (foreign.isNotEmpty ||
+          budgets.any((b) => b.isCombined && b.currency == preferred));
+  return (
+    codes: codes,
+    preferred: preferred,
+    missing: missing,
+    combine: combine,
+  );
+}
 
 class ChartInsights extends ConsumerWidget {
   const ChartInsights({
@@ -103,7 +233,8 @@ class ChartInsights extends ConsumerWidget {
     required this.range,
     required this.currencies,
     required this.currencyCode,
-    required this.useDefaultCurrency,
+    required this.options,
+    required this.scope,
     required this.onCurrencyChanged,
   });
 
@@ -111,13 +242,16 @@ class ChartInsights extends ConsumerWidget {
   final DateTimeRange range;
   final Map<String, Currency> currencies;
   final String? currencyCode;
-  final bool useDefaultCurrency;
+  final AnalyticsCurrencies options;
+  final AnalyticsScope scope;
   final ValueChanged<String?> onCurrencyChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ranges = period.bucketsFor(range);
-    final summaries = ref.watch(_summaries((period: period, range: range)));
+    final summaries = ref.watch(
+      _summaries((period: period, range: range, scope: scope)),
+    );
     if (summaries.hasError || ref.watch(currenciesProvider).hasError) {
       return ChartNotice(context.tr('Could not load analytics.'));
     }
@@ -125,37 +259,20 @@ class ChartInsights extends ConsumerWidget {
       return ChartNotice(context.tr('Loading analytics…'));
     }
     final feeds = summaries.requireValue.take(ranges.length);
-    final preferred = ref.watch(settingProvider(defaultCurrencyKey)) ?? 'IDR';
-    final wallets =
-        ref.watch(walletBalancesProvider).value ?? const <WalletBalance>[];
-    final budgets = ref.watch(activeBudgetsProvider).value ?? const <Budget>[];
-    final codes = {
-      for (final wallet in wallets) wallet.currency,
-      for (final feed in feeds)
-        for (final total in feed) total.currency,
-      for (final budget in budgets) budget.currency,
-    }.toList();
-    if (codes.isEmpty) codes.add(preferred);
+    final (:preferred, :codes, :missing, :combine) = options;
     final rates = ref.watch(rateBookProvider);
     final foreign = codes.where((code) => code != preferred);
-    final missing = {
-      for (final code in foreign)
-        if (rates.value?.rate(code, preferred) == null) code,
-    };
-    final combine =
-        missing.isEmpty &&
-        (foreign.isNotEmpty ||
-            budgets.any((b) => b.isCombined && b.currency == preferred));
-    final selected = useDefaultCurrency && !combine && codes.contains(preferred)
-        ? preferred
-        : currencyCode == null || codes.contains(currencyCode)
-        ? currencyCode
-        : codes.first;
+    final selected = currencyCode;
     final showHeadings = selected == null && codes.length > 1;
     CombinedCashFlow? converted;
     if (combine && selected == null && currencies.containsKey(preferred)) {
       final combined = ref.watch(
-        _combined((period: period, range: range, master: preferred)),
+        _combined((
+          period: period,
+          range: range,
+          master: preferred,
+          scope: scope,
+        )),
       );
       if (combined.hasError) {
         return ChartNotice(context.tr('Could not load combined spending.'));
@@ -203,6 +320,7 @@ class ChartInsights extends ConsumerWidget {
             ),
             _CurrencyInsights(
               key: ValueKey(('combined', preferred)),
+              scope: scope,
               unit: currencies[preferred]!,
               showHeading: false,
               period: period,
@@ -217,6 +335,7 @@ class ChartInsights extends ConsumerWidget {
               if (currencies[code] case final unit?)
                 _CurrencyInsights(
                   key: ValueKey(code),
+                  scope: scope,
                   unit: unit,
                   showHeading: showHeadings,
                   period: period,
@@ -250,6 +369,7 @@ _Range _dates(DateTimeRange value) =>
 class _CurrencyInsights extends StatefulWidget {
   const _CurrencyInsights({
     super.key,
+    required this.scope,
     required this.unit,
     required this.showHeading,
     this.converted,
@@ -261,6 +381,7 @@ class _CurrencyInsights extends StatefulWidget {
   });
 
   final Currency unit;
+  final AnalyticsScope scope;
   final bool showHeading;
   final CombinedCashFlow? converted;
   final AnalyticsPeriod period;
@@ -328,12 +449,14 @@ class _CurrencyInsightsState extends State<_CurrencyInsights> {
         ),
         if (custom)
           _PeriodBudget(
+            scope: widget.scope,
             range: range,
             unit: unit,
             combined: widget.converted != null,
           )
         else
           _BudgetProgress(
+            scope: widget.scope,
             combined: widget.converted != null,
             period: period,
             unit: unit,
@@ -343,6 +466,7 @@ class _CurrencyInsightsState extends State<_CurrencyInsights> {
         if (widget.converted case final data? when current.expenseMinor > 0)
           _CurrencySpending(data.byCurrency, current.expenseMinor, unit),
         _TopCategories(
+          scope: widget.scope,
           converted: widget.converted?.categories,
           range: _dates(range),
           unit: unit,
@@ -676,18 +800,20 @@ void _openBudgets(BuildContext context, String currency) => Navigator.of(
 
 class _PeriodBudget extends ConsumerWidget {
   const _PeriodBudget({
+    required this.scope,
     required this.range,
     required this.unit,
     required this.combined,
   });
   final bool combined;
+  final AnalyticsScope scope;
 
   final DateTimeRange range;
   final Currency unit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final feed = ref.watch(activeBudgetsProvider);
+    final feed = _budgets(ref, scope);
     final items =
         feed.value
             ?.where(
@@ -749,6 +875,7 @@ class _PeriodBudget extends ConsumerWidget {
 
 class _BudgetProgress extends ConsumerWidget {
   const _BudgetProgress({
+    required this.scope,
     required this.period,
     required this.unit,
     required this.dates,
@@ -760,17 +887,23 @@ class _BudgetProgress extends ConsumerWidget {
   final Currency unit;
   final _Range dates;
   final bool historical, combined;
+  final AnalyticsScope scope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final budgets = ref.watch(
-      _rangeBudgets((dates: dates, period: period.budgetPeriod!)),
+      _rangeBudgets((dates: dates, period: period.budgetPeriod!, scope: scope)),
     );
+    final applicable = scope.isEmpty
+        ? null
+        : _budgets(ref, scope).value?.map((b) => b.id).toSet() ?? <int>{};
     final items =
         budgets.value
             ?.where(
               (item) =>
-                  item.currency == unit.code && item.isCombined == combined,
+                  (applicable == null || applicable.contains(item.budgetId)) &&
+                  item.currency == unit.code &&
+                  item.isCombined == combined,
             )
             .toList() ??
         const <BudgetProgress>[];
@@ -805,7 +938,12 @@ class _BudgetProgress extends ConsumerWidget {
           else
             for (final item in items)
               _row(context, item, items.length == 1 ? title : null),
-          if (historical && items.isNotEmpty)
+          if (!scope.isEmpty && items.isNotEmpty)
+            Text(
+              context.tr('Filtered spending against full budget limits.'),
+              style: _caption(context),
+            )
+          else if (historical && items.isNotEmpty)
             Text(
               context.tr('Compared with current budget limits.'),
               style: _caption(context),
@@ -853,32 +991,33 @@ class _BudgetProgress extends ConsumerWidget {
         ),
         if (title != null && scoped) Text(label, style: _caption(context)),
         _bar(context, item.spentMinor / item.budgetMinor, color, label),
-        Text.rich(
-          TextSpan(
-            children: [
-              moneySpan(
-                context,
-                left,
-                style: context.text.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: over
-                      ? context.extra.error.foreground
-                      : context.colors.onSurface,
+        if (scope.isEmpty || over)
+          Text.rich(
+            TextSpan(
+              children: [
+                moneySpan(
+                  context,
+                  left,
+                  style: context.text.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: over
+                        ? context.extra.error.foreground
+                        : context.colors.onSurface,
+                  ),
                 ),
-              ),
-              TextSpan(
-                text: over
-                    ? context.tr(' over budget')
-                    : historical
-                    ? context.tr(' under budget')
-                    : context.tr(' left to spend'),
-              ),
-            ],
+                TextSpan(
+                  text: over
+                      ? context.tr(' over budget')
+                      : historical
+                      ? context.tr(' under budget')
+                      : context.tr(' left to spend'),
+                ),
+              ],
+            ),
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
           ),
-          style: context.text.bodyMedium?.copyWith(
-            color: context.colors.onSurfaceVariant,
-          ),
-        ),
       ],
     );
   }
@@ -887,6 +1026,7 @@ class _BudgetProgress extends ConsumerWidget {
 class _TopCategories extends ConsumerWidget {
   final List<CategoryTotal>? converted;
   const _TopCategories({
+    required this.scope,
     this.converted,
     required this.range,
     required this.unit,
@@ -896,11 +1036,12 @@ class _TopCategories extends ConsumerWidget {
   final _Range range;
   final Currency unit;
   final int spending;
+  final AnalyticsScope scope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final result = converted == null
-        ? ref.watch(_categories(range))
+        ? ref.watch(_categories((dates: range, scope: scope)))
         : AsyncData(converted!);
     final items =
         result.value?.where((item) => item.currency == unit.code).toList() ??
@@ -948,7 +1089,11 @@ class _TopCategories extends ConsumerWidget {
   Widget _category(BuildContext context, CategoryTotal item, Color color) {
     final share = item.totalMinor / spending;
     final name =
-        categoryDisplayName(item.categoryName, CategoryType.expense) ??
+        categoryDisplayName(
+          item.categoryName,
+          CategoryType.expense,
+          sortOrder: item.categorySortOrder,
+        ) ??
         context.tr('Uncategorized');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
