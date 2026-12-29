@@ -121,42 +121,6 @@ class ExpressionMath {
     return buffer.toString();
   }
 
-  /// Like [prettyExpression], but any token whose index appears in [marks]
-  /// is rendered using that mark's `pretty` text (e.g. "10%") instead of
-  /// its literal resolved digits — so a percent term keeps showing
-  /// "+ 10%" in the history tape at whatever position it sits, even after
-  /// the user keeps adding further terms after it.
-  static String _prettyExpressionWithPercentMarks(
-    String sanitized,
-    NumberFormat formatter,
-    Map<int, _PercentMark> marks,
-  ) {
-    if (sanitized.isEmpty) return '';
-    final endsWithOp = _endsWithOperator(sanitized);
-    final core = endsWithOp
-        ? sanitized.substring(0, sanitized.length - 1)
-        : sanitized;
-
-    final tokens = _tokens(core);
-    final buffer = StringBuffer();
-    for (var i = 0; i < tokens.length; i++) {
-      final t = tokens[i];
-      final mark = marks[i];
-      final formatted =
-          mark?.pretty ?? formatter.format(int.tryParse(t.digits) ?? 0);
-      if (i == 0) {
-        buffer.write(formatted);
-      } else {
-        buffer.write(' ${_displaySymbol(t.op)} ');
-        buffer.write(formatted);
-      }
-    }
-    if (endsWithOp) {
-      buffer.write(_displaySymbol(sanitized[sanitized.length - 1]));
-    }
-    return buffer.toString();
-  }
-
   static int clamp(int v, {int? min, int? max}) {
     if (min != null && v < min) v = min;
     if (max != null && v > max) v = max;
@@ -188,125 +152,12 @@ class ExpressionMath {
 
   static String backspace(String rawExpr) =>
       rawExpr.isEmpty ? rawExpr : rawExpr.substring(0, rawExpr.length - 1);
-
-  static String _tokensToRaw(List<_Token> tokens) {
-    final buffer = StringBuffer();
-    for (var i = 0; i < tokens.length; i++) {
-      if (i > 0) buffer.write(tokens[i].op);
-      buffer.write(tokens[i].digits);
-    }
-    return buffer.toString();
-  }
-
-  /// The digit-string of every token in [rawExpr], in order — used to
-  /// figure out which token index a percent term landed on, and later to
-  /// check whether that token's content has since been edited away (e.g.
-  /// by backspacing into it).
-  static List<String> tokenDigits(String rawExpr) {
-    final endsWithOp = _endsWithOperator(rawExpr);
-    final core = endsWithOp
-        ? rawExpr.substring(0, rawExpr.length - 1)
-        : rawExpr;
-    return _tokens(core).map((t) => t.digits).toList();
-  }
-
-  static String? lastTokenDigits(String rawExpr) {
-    final digits = tokenDigits(rawExpr);
-    return digits.isEmpty ? null : digits.last;
-  }
-
-  /// Same "% of what came before it" math as a physical calculator's %
-  /// key: "1000 - 10%" resolves to "1000 - 100" (10% of 1000), which the
-  /// normal total()/sanitize() path then evaluates to 900. Returns both
-  /// the resolved raw expression (for actual math) and the pieces needed
-  /// to redisplay it as "1.000 - 10%" instead of "1.000 - 100" — the
-  /// caller decides which to show. Returns null if there's nothing
-  /// sensible to apply % to yet (empty, or trailing operator).
-  static PercentApplication? computePercent(String rawExpr) {
-    if (rawExpr.isEmpty || _endsWithOperator(rawExpr)) return null;
-    final tokens = _tokens(rawExpr);
-    if (tokens.isEmpty) return null;
-
-    if (tokens.length == 1) {
-      // No base yet to take a percentage of — fall back to value/100 so
-      // the key still does something reasonable rather than nothing.
-      final digits = tokens.first.digits;
-      final v = double.tryParse(digits) ?? 0;
-      return PercentApplication(
-        resolvedRawExpr: (v / 100).round().toString(),
-        rawExprBeforeTerm: '',
-        op: '',
-        percentDigits: digits,
-      );
-    }
-
-    final last = tokens.last;
-    final beforeTokens = tokens.sublist(0, tokens.length - 1);
-    final base = _computeTotal(beforeTokens);
-    final percentValue = double.tryParse(last.digits) ?? 0;
-
-    final String resolved;
-    switch (last.op) {
-      case '+':
-      case '-':
-        final amount = (base * percentValue / 100).round();
-        resolved = _tokensToRaw([
-          ...beforeTokens,
-          _Token(last.op, amount.toString()),
-        ]);
-        break;
-      case '*':
-        resolved = (base * percentValue / 100).round().toString();
-        break;
-      case '/':
-        resolved = percentValue == 0
-            ? rawExpr
-            : (base * 100 / percentValue).round().toString();
-        break;
-      default:
-        resolved = rawExpr;
-    }
-
-    return PercentApplication(
-      resolvedRawExpr: resolved,
-      rawExprBeforeTerm: _tokensToRaw(beforeTokens),
-      op: last.op,
-      percentDigits: last.digits,
-    );
-  }
 }
 
 class _Token {
   final String op; // '+', '-', '*', '/'
   final String digits;
   _Token(this.op, this.digits);
-}
-
-/// A single tracked "this token used to be typed as N%" marker: which
-/// literal digits the token resolved to ([expectedDigits], used to detect
-/// if the user has since backspaced into and altered it), and what to
-/// show instead ([pretty], e.g. "10%").
-class _PercentMark {
-  final String pretty;
-  final String expectedDigits;
-  const _PercentMark(this.pretty, this.expectedDigits);
-}
-
-/// Result of resolving a % key press: enough info for the caller to both
-/// do the real math ([resolvedRawExpr]) and figure out which token to mark
-/// for persistent "N%" display ([rawExprBeforeTerm] + [op] + [percentDigits]).
-class PercentApplication {
-  final String resolvedRawExpr;
-  final String rawExprBeforeTerm;
-  final String op;
-  final String percentDigits;
-
-  const PercentApplication({
-    required this.resolvedRawExpr,
-    required this.rawExprBeforeTerm,
-    required this.op,
-    required this.percentDigits,
-  });
 }
 
 abstract class AmountEntryController extends ChangeNotifier {
@@ -347,6 +198,7 @@ abstract class AmountEntryController extends ChangeNotifier {
   }
 
   void tapDigit(String digit);
+  bool get _canBackspace;
   void tapBackspace();
   void clear();
   void commit() {}
@@ -422,6 +274,9 @@ class DecimalAmountPadController extends AmountEntryController {
       }
     }
   }
+
+  @override
+  bool get _canBackspace => _input.text.isNotEmpty;
 
   @override
   void tapBackspace() {
@@ -519,22 +374,14 @@ class AmountPadController extends AmountEntryController {
   String? _limitMessage;
   Timer? _limitTimer;
 
-  /// Token index -> "10%" style display override (see _PercentMark).
-  final Map<int, _PercentMark> _percentMarks = {};
-
   int get value => _value;
   @override
   String get displayText => formatter.format(_value);
   String get rawExpr => _rawExpr;
   String? get limitMessage => _limitMessage;
   bool get hasOperator => ExpressionMath.hasOperator(_rawExpr);
-  bool get canReset => _value != 0 || hasOperator;
-
-  String get _currentPretty => ExpressionMath._prettyExpressionWithPercentMarks(
-    _rawExpr,
-    formatter,
-    _percentMarks,
-  );
+  String get _currentPretty =>
+      ExpressionMath.prettyExpression(_rawExpr, formatter);
 
   /// The tape text: the live expression, or the last finished one.
   String get historyText =>
@@ -558,7 +405,6 @@ class AmountPadController extends AmountEntryController {
     _rawExpr = v.toString();
     _value = v;
     _lastExpressionPretty = '';
-    _percentMarks.clear();
     if (pushToNotifier) _push();
     notifyListeners();
   }
@@ -583,7 +429,6 @@ class AmountPadController extends AmountEntryController {
       HapticFeedback.heavyImpact();
       _rawExpr = clamped.toString();
       _value = clamped;
-      _percentMarks.clear();
       _flagLimit(
         rawTotal > clamped ? tr('Reached maximum') : tr('Reached minimum'),
       );
@@ -617,42 +462,10 @@ class AmountPadController extends AmountEntryController {
       _applyRaw(ExpressionMath.appendTerm(_rawExpr, '-', amount));
 
   @override
-  void tapBackspace() {
-    _applyRaw(ExpressionMath.backspace(_rawExpr));
-    if (_percentMarks.isEmpty) return;
-    final digits = ExpressionMath.tokenDigits(_rawExpr);
-    _percentMarks.removeWhere((index, mark) {
-      if (index >= digits.length) return true;
-      return digits[index] != mark.expectedDigits;
-    });
-    notifyListeners();
-  }
+  bool get _canBackspace => _rawExpr.isNotEmpty;
 
-  void tapPercent() {
-    final result = ExpressionMath.computePercent(_rawExpr);
-    if (result == null) return;
-
-    final trackable = result.op == '+' || result.op == '-' || result.op.isEmpty;
-    if (!trackable) {
-      _applyRaw(result.resolvedRawExpr);
-      _percentMarks.clear();
-      notifyListeners();
-      return;
-    }
-
-    final index = result.rawExprBeforeTerm.isEmpty
-        ? 0
-        : ExpressionMath.tokenDigits(result.rawExprBeforeTerm).length;
-    final expectedDigits =
-        ExpressionMath.lastTokenDigits(result.resolvedRawExpr) ?? '';
-
-    _applyRaw(result.resolvedRawExpr);
-    _percentMarks[index] = _PercentMark(
-      '${result.percentDigits}%',
-      expectedDigits,
-    );
-    notifyListeners();
-  }
+  @override
+  void tapBackspace() => _applyRaw(ExpressionMath.backspace(_rawExpr));
 
   @override
   void clear() {
@@ -666,7 +479,6 @@ class AmountPadController extends AmountEntryController {
   void commit() {
     if (hasOperator) _lastExpressionPretty = _currentPretty;
     _rawExpr = _value.toString();
-    _percentMarks.clear();
     notifyListeners();
   }
 
@@ -1036,15 +848,16 @@ class _CalcKeypad extends StatelessWidget {
         ? entry
         : null;
     final colors = context.colors;
+    const keyShape = RoundedRectangleBorder(
+      borderRadius: AppDimensions.controlRadius,
+    );
     final keyStyle = TextButton.styleFrom(
       backgroundColor: colors.surfaceContainerLow,
       foregroundColor: colors.onSurface,
       minimumSize: Size(0, keyHeight),
       padding: EdgeInsets.zero,
-      shape: const RoundedRectangleBorder(
-        borderRadius: AppDimensions.controlRadius,
-      ),
-    );
+      shape: keyShape,
+    ).copyWith(backgroundBuilder: context.glass?.buttonLayer(shape: keyShape));
     const gap = AppDimensions.space8;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1091,14 +904,6 @@ class _CalcKeypad extends StatelessWidget {
               Column(
                 spacing: gap,
                 children: [
-                  // Row(
-                  //   spacing: gap,
-                  //   children: [
-                  //     textKey('Clear', controller.clear, columns: 2),
-                  //     textKey('%', controller.tapPercent),
-                  //     textKey('=', controller.commit),
-                  //   ],
-                  // ),
                   Row(
                     spacing: gap,
                     children: [
@@ -1113,14 +918,10 @@ class _CalcKeypad extends StatelessWidget {
               ),
             digitRow(
               const ['1', '2', '3'],
-              control: IconButton(
-                tooltip: context.tr('Backspace'),
+              control: _BackspaceButton(
+                key: ObjectKey(controller),
+                controller: controller,
                 style: keyStyle,
-                onPressed: controller.tapBackspace,
-                icon: const Icon(
-                  PhosphorIconsBold.backspace,
-                  size: AppDimensions.iconSize,
-                ),
               ),
             ),
             digitRow(
@@ -1191,6 +992,68 @@ class _CalcKeypad extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _BackspaceButton extends StatefulWidget {
+  const _BackspaceButton({
+    super.key,
+    required this.controller,
+    required this.style,
+  });
+
+  final AmountEntryController controller;
+  final ButtonStyle style;
+
+  @override
+  State<_BackspaceButton> createState() => _BackspaceButtonState();
+}
+
+class _BackspaceButtonState extends State<_BackspaceButton> {
+  Timer? _repeat;
+
+  void _repeatBackspace() {
+    final controller = widget.controller;
+    if (!controller.isOpen || !controller._canBackspace) return;
+    controller.tapBackspace();
+    if (controller._canBackspace) {
+      _repeat = Timer(const Duration(milliseconds: 100), _repeatBackspace);
+    }
+  }
+
+  void _stopRepeating() {
+    _repeat?.cancel();
+    _repeat = null;
+  }
+
+  @override
+  void dispose() {
+    _stopRepeating();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      excludeFromSemantics: true,
+      onLongPressStart: (_) => _repeatBackspace(),
+      onLongPressEnd: (_) => _stopRepeating(),
+      onLongPressCancel: _stopRepeating,
+      child: TooltipTheme(
+        data: TooltipTheme.of(
+          context,
+        ).copyWith(triggerMode: TooltipTriggerMode.manual),
+        child: IconButton(
+          tooltip: context.tr('Backspace'),
+          style: widget.style,
+          onPressed: widget.controller.tapBackspace,
+          icon: const Icon(
+            PhosphorIconsBold.backspace,
+            size: AppDimensions.iconSize,
+          ),
+        ),
+      ),
     );
   }
 }
