@@ -1,2 +1,3 @@
 #include "Generated.xcconfig"
 #include "GoogleSignIn.xcconfig"
+OTHER_LDFLAGS = $(inherited) -ObjC -all_load

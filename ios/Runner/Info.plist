@@ -14,7 +14,9 @@
 			</dict>
 		</array>
 		<key>NSCameraUsageDescription</key>
-		<string>Scan the QR code on your other phone to receive UangKu data.</string>
+		<string>Take a transaction photo or scan a QR code to receive UangKu data.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Choose a photo to attach to a transaction.</string>
 		<key>NSLocalNetworkUsageDescription</key>
 		<string>Transfer encrypted UangKu data directly between your phones over Wi-Fi.</string>
 		<key>CADisableMinimumFrameDurationOnPhone</key>
