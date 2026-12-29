@@ -7,15 +7,25 @@ const profileNameKey = 'profile_name';
 const setupKey = 'first_setup';
 const profileAvatarKey = 'profile_avatar';
 const appThemeModeKey = 'theme_mode';
+const navigationLayoutKey = 'navigation_layout';
+// Keep the original storage key so older backups retain their scroll behavior.
+const navigationVisibilityKey = 'navigation_style';
 const appLanguageKey = 'app_language';
 const timeFormatKey = 'time_format';
 const defaultCurrencyKey = 'default_currency';
+const transactionPhotoLimitKey = 'transaction_photo_limit';
+const defaultTransactionPhotoLimit = 5;
+const maxTransactionPhotoLimit = 20;
 const walletOpeningModeKey = 'wallet_opening_mode';
 const lastWalletKey = 'last_wallet';
 const pinnedWalletKey = 'pinned_wallet';
 const savedLoanPeopleKey = 'saved_loan_people';
 
 enum WalletOpeningMode { last, pinned }
+
+enum NavigationLayout { centered, separate }
+
+enum NavigationVisibility { hideOnScroll, alwaysVisible }
 
 enum AppTimeFormat {
   hour24('24-hour', 'HH:mm'),
@@ -40,9 +50,12 @@ const portablePreferenceKeys = {
   profileNameKey,
   profileAvatarKey,
   appThemeModeKey,
+  navigationLayoutKey,
+  navigationVisibilityKey,
   appLanguageKey,
   timeFormatKey,
   defaultCurrencyKey,
+  transactionPhotoLimitKey,
   walletOpeningModeKey,
   lastWalletKey,
   pinnedWalletKey,
@@ -74,9 +87,30 @@ final appLanguageProvider = Provider<AppLanguage>((ref) {
   return AppLanguage.values.asNameMap()[value] ?? AppLanguage.english;
 });
 
+final navigationLayoutProvider = Provider<NavigationLayout>((ref) {
+  final value = ref.watch(settingProvider(navigationLayoutKey));
+  return NavigationLayout.values.asNameMap()[value] ??
+      NavigationLayout.centered;
+});
+
+final navigationVisibilityProvider = Provider<NavigationVisibility>((ref) {
+  final stored = ref.watch(settingProvider(navigationVisibilityKey));
+  if (stored == 'fullWidth') return NavigationVisibility.alwaysVisible;
+  return NavigationVisibility.values.asNameMap()[stored] ??
+      NavigationVisibility.hideOnScroll;
+});
+
 final timeFormatProvider = Provider<AppTimeFormat>((ref) {
   final value = ref.watch(settingProvider(timeFormatKey));
   return AppTimeFormat.values.asNameMap()[value] ?? AppTimeFormat.hour24;
+});
+
+final transactionPhotoLimitProvider = Provider<int>((ref) {
+  final value = ref.watch(settingProvider(transactionPhotoLimitKey));
+  final limit = int.tryParse(value ?? '');
+  return limit != null && limit >= 1 && limit <= maxTransactionPhotoLimit
+      ? limit
+      : defaultTransactionPhotoLimit;
 });
 
 final walletOpeningModeProvider = Provider<WalletOpeningMode>((ref) {

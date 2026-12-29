@@ -189,7 +189,7 @@ void main() {
         expect(tester.widget<IconButton>(addButton).tooltip, addTooltip);
       }
       if (tool == 'Categories') {
-        await tap(find.text('Income'));
+        await tap(find.textContaining(RegExp(r'^Income \(\d+\)$')));
         await tester.enterText(find.byType(TextField), 'Side work');
         await tester.pumpAndSettle();
         await tap(addButton);
@@ -290,9 +290,9 @@ void main() {
     await tap(find.byType(CloseButton));
     expect(find.text('App settings'), findsOneWidget);
     final fab = find.byIcon(PhosphorIconsBold.plus);
-    await tester.longPress(fab);
+    router.go('/wallet');
     await tester.pumpAndSettle();
-    await tap(find.text('Add Wallet'));
+    await tap(find.byTooltip('Add wallet'));
     expect(
       find.textContaining('Exchange rate', findRichText: true),
       findsNothing,
@@ -334,6 +334,8 @@ void main() {
       ('LCL', 'IDR', '100.4'),
     );
 
+    router.go('/more');
+    await tester.pumpAndSettle();
     await tap(fab);
     await tap(find.text('Transfer'));
     await tap(find.byKey(const ValueKey('from-wallet')));

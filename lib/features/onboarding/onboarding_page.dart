@@ -17,7 +17,7 @@ import 'package:UangKu/features/form_data/wallet_form_data.dart';
 import 'package:UangKu/features/page/transaction.dart';
 import 'package:UangKu/features/page/wallet.dart';
 import 'package:UangKu/features/settings/settings_page.dart'
-    show showAvatarPicker;
+    show ThemeSetting, showAvatarPicker;
 import 'package:UangKu/features/wallet/wallet_actions.dart'
     show confirmWalletDeletion;
 import 'package:UangKu/l10n/app_language.dart';
@@ -28,6 +28,7 @@ import 'package:UangKu/widgets/choice_tile.dart';
 import 'package:UangKu/widgets/currency_rate_field.dart';
 import 'package:UangKu/widgets/money_text.dart';
 import 'package:UangKu/widgets/number_pad.dart';
+import 'package:UangKu/widgets/preference_panel.dart';
 import 'package:UangKu/widgets/profile_avatar.dart';
 import 'package:UangKu/widgets/wallet_icon.dart';
 

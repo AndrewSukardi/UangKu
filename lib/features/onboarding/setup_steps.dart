@@ -104,7 +104,7 @@ class _RestoreActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = ElevatedButton.styleFrom(
       foregroundColor: context.colors.onSurface,
-      backgroundColor: context.colors.surface,
+      backgroundColor: context.controlColor,
       side: BorderSide(color: context.colors.outlineVariant),
       padding: const EdgeInsets.all(AppDimensions.space8),
       textStyle: context.text.labelMedium,
@@ -456,53 +456,27 @@ class _PreferencesStep extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final language = ref.watch(appLanguageProvider);
-    final theme = ref.watch(appThemeModeProvider);
+    final theme = ref.watch(appAppearanceProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppDimensions.space16,
       children: [
         Text(context.tr('Preferences'), style: context.text.headlineLarge),
         _CurrencyPanel(base: base, units: units, onChanged: onCurrencyChanged),
+        PreferencePanel(
+          child: ThemeSetting(
+            selected: theme,
+            onChanged: (mode) => onChanged(appThemeModeKey, mode.name),
+          ),
+        ),
         _Panel(
           children: [
-            Text(context.tr('Theme'), style: context.text.titleMedium),
-            _SetupChoices(
-              children: [
-                for (final (mode, icon, label) in const [
-                  (ThemeMode.system, PhosphorIconsRegular.deviceMobile, 'Auto'),
-                  (ThemeMode.light, PhosphorIconsRegular.sun, 'Light'),
-                  (ThemeMode.dark, PhosphorIconsRegular.moon, 'Dark'),
-                ])
-                  ChoiceTile(
-                    selected: mode == theme,
-                    onTap: () => onChanged(appThemeModeKey, mode.name),
-                    child: Column(
-                      spacing: AppDimensions.space4,
-                      children: [
-                        Icon(icon),
-                        Text(
-                          context.tr(label),
-                          style: context.text.labelMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
             Text(context.tr('Language'), style: context.text.titleMedium),
             for (final item in AppLanguage.values)
               ChoiceTile(
                 selected: item == language,
                 onTap: () => onChanged(appLanguageKey, item.name),
-                child: Row(
-                  spacing: AppDimensions.space8,
-                  children: [
-                    const SizedBox(width: AppDimensions.space4),
-                    Expanded(child: Text(item.label)),
-                    if (item == language)
-                      const Icon(PhosphorIconsFill.checkCircle),
-                  ],
-                ),
+                child: Text(item.label),
               ),
           ],
         ),

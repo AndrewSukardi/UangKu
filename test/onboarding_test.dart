@@ -23,6 +23,7 @@ import 'package:UangKu/router.dart';
 import 'package:UangKu/services/backup/backup_cipher.dart';
 import 'package:UangKu/services/backup/backup_data.dart';
 import 'package:UangKu/theme/app_dimensions.dart';
+import 'package:UangKu/theme/glass.dart';
 import 'package:UangKu/widgets/bank_picker_field.dart';
 import 'package:UangKu/widgets/choice_tile.dart';
 import 'package:UangKu/widgets/color_picker_field.dart';
@@ -272,13 +273,26 @@ void main() {
       ThemeMode? theme() =>
           tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode;
       expect(theme(), ThemeMode.system);
+      await tap(find.text('Theme'));
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(find.text('Glass Light'), findsNothing);
       await tap(find.text('Dark'));
       expect(theme(), ThemeMode.dark);
       await restart();
       expect(theme(), ThemeMode.dark);
+      await tap(find.text('Theme'));
       await tap(find.text('Light'));
       expect(theme(), ThemeMode.light);
-      await tap(find.text('Auto'));
+      await tap(find.text('Theme'));
+      await tap(find.text('Glass Dark'));
+      await restart();
+      expect(theme(), ThemeMode.dark);
+      expect(
+        Theme.of(tester.element(find.text('Theme'))).extension<GlassStyle>(),
+        GlassStyle.dark,
+      );
+      await tap(find.text('Theme'));
+      await tap(find.text('System'));
       expect(theme(), ThemeMode.system);
       await tap(find.text('Bahasa Indonesia'));
       await restart();

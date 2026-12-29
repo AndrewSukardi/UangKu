@@ -1,4 +1,5 @@
 import 'package:UangKu/l10n/app_language.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -14,6 +15,7 @@ import 'package:UangKu/core/providers/database_providers.dart';
 import 'package:UangKu/core/providers/profile_providers.dart';
 import 'package:UangKu/features/page/recurring_page.dart';
 import 'package:UangKu/theme/theme_extensions.dart';
+import 'package:UangKu/theme/app_colors.dart';
 import 'package:UangKu/widgets/app_field.dart';
 import 'package:UangKu/widgets/app_snack_bar.dart';
 import 'package:UangKu/widgets/picker_choice_row.dart';
@@ -31,6 +33,21 @@ final _packageInfoProvider = FutureProvider.autoDispose(
   (ref) => PackageInfo.fromPlatform().timeout(const Duration(seconds: 3)),
   retry: (_, _) => null,
 );
+
+String _versionLabel(BuildContext context, PackageInfo info) {
+  if (info.buildNumber.isEmpty) {
+    return context.tr('Version {0}', [info.version]);
+  }
+  var build = info.buildNumber;
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    // Flutter adds 1000, 2000 or 4000 to split APKs for each CPU architecture.
+    final code = int.tryParse(build);
+    if (code != null && const {1, 2, 4}.contains(code ~/ 1000)) {
+      build = (code % 1000).toString();
+    }
+  }
+  return context.tr('Version {0} build {1}', [info.version, build]);
+}
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -79,41 +96,26 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     }
   }
 
-  Widget _choice<T extends Enum>({
+  Widget _choice<T extends Object>({
     required String title,
     required IconData icon,
     required String preferenceKey,
     required T selected,
     required Map<T, String> labels,
-    String Function(T)? example,
-  }) => PreferenceRow(
+    Widget Function(T)? detail,
+    bool showOptionIcon = true,
+  }) => _settingChoice<T>(
+    context: context,
     title: title,
-    leading: Icon(icon),
-    value: labels[selected],
-    onTap: () async {
-      final picked = await showPickerSheet<T>(
-        context: context,
-        builder: (context) => PickerSheetBody(
-          title: title,
-          child: PickerChoiceList(
-            itemCount: labels.length,
-            itemBuilder: (context, index) {
-              final option = labels.keys.elementAt(index);
-              return PickerChoiceRow(
-                leading: Icon(icon),
-                title: Text(labels[option]!),
-                detail: example == null ? null : Text(example(option)),
-                selected: option == selected,
-                onTap: () => Navigator.pop(context, option),
-              );
-            },
-          ),
-        ),
-      );
-      if (mounted && picked != null && picked != selected) {
-        await _saveSetting(preferenceKey, picked.name);
-      }
-    },
+    icon: icon,
+    selected: selected,
+    labels: labels,
+    detail: detail,
+    preview: showOptionIcon ? (_) => Icon(icon) : null,
+    onChanged: (picked) => _saveSetting(
+      preferenceKey,
+      picked is Enum ? picked.name : picked.toString(),
+    ),
   );
 
   @override
@@ -127,6 +129,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         ?.where((item) => item.code == code)
         .firstOrNull;
     final rules = ref.watch(recurringRulesProvider).value;
+    final navigationLayout = ref.watch(navigationLayoutProvider);
 
     void open(Widget page) =>
         Navigator.of(context).push(AppRoute.slideUp<void>(page));
@@ -173,16 +176,37 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               PreferencePanel(
                 child: Column(
                   children: [
+                    ThemeSetting(
+                      selected: ref.watch(appAppearanceProvider),
+                      onChanged: (theme) =>
+                          _saveSetting(appThemeModeKey, theme.name),
+                    ),
+                    const Divider(height: 1),
                     _choice(
-                      title: context.tr('Theme'),
-                      icon: PhosphorIconsRegular.palette,
-                      preferenceKey: appThemeModeKey,
-                      selected: ref.watch(appThemeModeProvider),
+                      title: context.tr('Navigation bar'),
+                      icon: PhosphorIconsRegular.layout,
+                      preferenceKey: navigationVisibilityKey,
+                      selected: ref.watch(navigationVisibilityProvider),
                       labels: {
-                        ThemeMode.system: context.tr('System'),
-                        ThemeMode.light: context.tr('Light'),
-                        ThemeMode.dark: context.tr('Dark'),
+                        NavigationVisibility.hideOnScroll: context.tr(
+                          'Hide on scroll',
+                        ),
+                        NavigationVisibility.alwaysVisible: context.tr(
+                          'Always visible',
+                        ),
                       },
+                    ),
+                    const Divider(height: 1),
+                    _choice(
+                      title: context.tr('Add button'),
+                      icon: PhosphorIconsRegular.plusCircle,
+                      preferenceKey: navigationLayoutKey,
+                      selected: navigationLayout,
+                      labels: {
+                        NavigationLayout.centered: context.tr('FAB in center'),
+                        NavigationLayout.separate: context.tr('FAB on right'),
+                      },
+                      showOptionIcon: false,
                     ),
                     const LauncherIconSetting(),
                     const PrivacyScreenSetting(),
@@ -215,8 +239,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         for (final format in AppTimeFormat.values)
                           format: format.label,
                       },
-                      example: (format) =>
-                          format.format(DateTime(2000, 1, 1, 14, 30)),
+                      detail: (format) =>
+                          Text(format.format(DateTime(2000, 1, 1, 14, 30))),
                     ),
                     const Divider(height: 1),
                     _choice(
@@ -250,6 +274,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       onTap: () => open(const RecurringPage()),
                     ),
                     const Divider(height: 1),
+                    _choice(
+                      title: context.tr('Max photos per transaction'),
+                      icon: PhosphorIconsRegular.images,
+                      preferenceKey: transactionPhotoLimitKey,
+                      selected: ref.watch(transactionPhotoLimitProvider),
+                      labels: {
+                        for (var i = 1; i <= maxTransactionPhotoLimit; i++)
+                          i: i.toString(),
+                      },
+                    ),
+                    const Divider(height: 1),
                     PreferenceRow(
                       title: context.tr('Backup & restore'),
                       leading: const Icon(PhosphorIconsRegular.cloudArrowUp),
@@ -272,19 +307,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ),
               const SizedBox(height: AppDimensions.space24),
-              PreferenceHeading(context.tr('About')),
-              const SizedBox(height: AppDimensions.space8),
-              PreferencePanel(
-                child: PreferenceRow(
-                  leading: const Icon(PhosphorIconsRegular.info),
-                  title: context.tr('App version'),
-                  value: version.when(
-                    loading: () => context.tr('Loading…'),
-                    error: (_, _) => context.tr('Version unavailable'),
-                    data: (info) => info.buildNumber.isEmpty
-                        ? info.version
-                        : '${info.version} (${info.buildNumber})',
-                  ),
+              Text(
+                version.when(
+                  loading: () => '',
+                  error: (_, _) => context.tr('Version unavailable'),
+                  data: (info) => _versionLabel(context, info),
+                ),
+                textAlign: TextAlign.center,
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
                 ),
               ),
             ].staggered(),
@@ -302,6 +333,96 @@ Future<ProfilePortrait?> showAvatarPicker(
   context: context,
   builder: (_) => _AvatarPicker(selected: selected),
 );
+
+Widget _settingChoice<T extends Object>({
+  required BuildContext context,
+  required String title,
+  required IconData icon,
+  required T selected,
+  required Map<T, String> labels,
+  required ValueChanged<T> onChanged,
+  Widget Function(T)? preview,
+  Widget Function(T)? detail,
+}) => PreferenceRow(
+  title: title,
+  leading: Icon(icon),
+  value: labels[selected],
+  onTap: () async {
+    final picked = await showPickerSheet<T>(
+      context: context,
+      builder: (context) => PickerSheetBody(
+        title: title,
+        child: PickerChoiceList(
+          itemCount: labels.length,
+          itemBuilder: (context, index) {
+            final option = labels.keys.elementAt(index);
+            return PickerChoiceRow(
+              leading: preview?.call(option),
+              title: Text(labels[option]!),
+              detail: detail?.call(option),
+              selected: option == selected,
+              showSelectionIcon: false,
+              onTap: () => Navigator.pop(context, option),
+            );
+          },
+        ),
+      ),
+    );
+    if (context.mounted && picked != null && picked != selected) {
+      onChanged(picked);
+    }
+  },
+);
+
+class ThemeSetting extends StatelessWidget {
+  const ThemeSetting({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final AppAppearance selected;
+  final ValueChanged<AppAppearance> onChanged;
+
+  @override
+  Widget build(BuildContext context) => _settingChoice(
+    context: context,
+    title: context.tr('Theme'),
+    icon: PhosphorIconsRegular.palette,
+    selected: selected,
+    labels: {
+      for (final theme in AppAppearance.values) theme: context.tr(theme.label),
+    },
+    preview: _ThemePreview.new,
+    onChanged: onChanged,
+  );
+}
+
+class _ThemePreview extends StatelessWidget {
+  const _ThemePreview(this.appearance);
+  final AppAppearance appearance;
+
+  @override
+  Widget build(BuildContext context) {
+    if (appearance == AppAppearance.system) {
+      return const Icon(PhosphorIconsRegular.deviceMobile);
+    }
+    final dark = appearance.mode == ThemeMode.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: dark ? AppColors.darkBackground : AppColors.lightBackground,
+        gradient: appearance.isGlass ? GlassStyle.dark.backdrop : null,
+      ),
+      child: Center(
+        child: Icon(
+          dark ? PhosphorIconsRegular.moon : PhosphorIconsRegular.sun,
+          color: dark ? Colors.white : AppColors.onPrimary,
+        ),
+      ),
+    );
+  }
+}
 
 class _AvatarPicker extends StatelessWidget {
   const _AvatarPicker({required this.selected});
