@@ -38,29 +38,8 @@ class IconsDao extends DatabaseAccessor<AppDatabase> with _$IconsDaoMixin {
     );
   }
 
-  /// Built-in icons first, then user icons.
-  Stream<List<AppIcon>> watchIcons() =>
-      (select(appIcons)..orderBy([
-            (t) => OrderingTerm.desc(t.isBuiltin),
-            (t) => OrderingTerm.asc(t.name),
-          ]))
-          .watch();
-
-  Future<int?> iconIdByFile(String fileName) async {
-    final row =
-        await (select(appIcons)..where(
-              (t) =>
-                  t.kind.equalsValue(IconKind.asset) & t.value.equals(fileName),
-            ))
-            .getSingleOrNull();
-    return row?.id;
-  }
-
   Future<AppIcon?> getIcon(int id) =>
       (select(appIcons)..where((t) => t.id.equals(id))).getSingleOrNull();
-
-  Stream<AppIcon?> watchIcon(int id) =>
-      (select(appIcons)..where((t) => t.id.equals(id))).watchSingleOrNull();
 
   /// User uploads a PNG/JPEG/WEBP from the gallery. Max 256 KB (resize before saving).
   Future<int> addCustomIcon({
@@ -80,14 +59,4 @@ class IconsDao extends DatabaseAccessor<AppDatabase> with _$IconsDaoMixin {
       ),
     );
   }
-
-  Future<void> renameIcon(int id, String name) => (update(
-    appIcons,
-  )..where((t) => t.id.equals(id))).write(AppIconsCompanion(name: Value(name)));
-
-  /// Built-in icons cannot be deleted (trigger). Wallets/categories using a deleted
-  /// custom icon fall back to "no icon" automatically.
-  Future<int> deleteCustomIcon(int id) => (delete(
-    appIcons,
-  )..where((t) => t.id.equals(id) & t.kind.equalsValue(IconKind.custom))).go();
 }

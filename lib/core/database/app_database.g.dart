@@ -6627,9 +6627,9 @@ class $TransactionsTable extends Transactions
   late final GeneratedColumn<int> walletId = GeneratedColumn<int>(
     'wallet_id',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.int,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
     defaultConstraints: GeneratedColumn.constraintIsAlways(
       'REFERENCES wallets (id) ON DELETE RESTRICT',
     ),
@@ -6825,8 +6825,6 @@ class $TransactionsTable extends Transactions
         _walletIdMeta,
         walletId.isAcceptableOrUnknown(data['wallet_id']!, _walletIdMeta),
       );
-    } else if (isInserting) {
-      context.missing(_walletIdMeta);
     }
     if (data.containsKey('to_wallet_id')) {
       context.handle(
@@ -6950,7 +6948,7 @@ class $TransactionsTable extends Transactions
       walletId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}wallet_id'],
-      )!,
+      ),
       toWalletId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}to_wallet_id'],
@@ -7013,7 +7011,7 @@ class TransactionEntry extends DataClass
   final String updatedAt;
   final int id;
   final TxType type;
-  final int walletId;
+  final int? walletId;
   final int? toWalletId;
   final int? categoryId;
   final int amountMinor;
@@ -7031,7 +7029,7 @@ class TransactionEntry extends DataClass
     required this.updatedAt,
     required this.id,
     required this.type,
-    required this.walletId,
+    this.walletId,
     this.toWalletId,
     this.categoryId,
     required this.amountMinor,
@@ -7056,7 +7054,9 @@ class TransactionEntry extends DataClass
         $TransactionsTable.$convertertype.toSql(type),
       );
     }
-    map['wallet_id'] = Variable<int>(walletId);
+    if (!nullToAbsent || walletId != null) {
+      map['wallet_id'] = Variable<int>(walletId);
+    }
     if (!nullToAbsent || toWalletId != null) {
       map['to_wallet_id'] = Variable<int>(toWalletId);
     }
@@ -7094,7 +7094,9 @@ class TransactionEntry extends DataClass
       updatedAt: Value(updatedAt),
       id: Value(id),
       type: Value(type),
-      walletId: Value(walletId),
+      walletId: walletId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(walletId),
       toWalletId: toWalletId == null && nullToAbsent
           ? const Value.absent()
           : Value(toWalletId),
@@ -7134,7 +7136,7 @@ class TransactionEntry extends DataClass
       updatedAt: serializer.fromJson<String>(json['updatedAt']),
       id: serializer.fromJson<int>(json['id']),
       type: serializer.fromJson<TxType>(json['type']),
-      walletId: serializer.fromJson<int>(json['walletId']),
+      walletId: serializer.fromJson<int?>(json['walletId']),
       toWalletId: serializer.fromJson<int?>(json['toWalletId']),
       categoryId: serializer.fromJson<int?>(json['categoryId']),
       amountMinor: serializer.fromJson<int>(json['amountMinor']),
@@ -7157,7 +7159,7 @@ class TransactionEntry extends DataClass
       'updatedAt': serializer.toJson<String>(updatedAt),
       'id': serializer.toJson<int>(id),
       'type': serializer.toJson<TxType>(type),
-      'walletId': serializer.toJson<int>(walletId),
+      'walletId': serializer.toJson<int?>(walletId),
       'toWalletId': serializer.toJson<int?>(toWalletId),
       'categoryId': serializer.toJson<int?>(categoryId),
       'amountMinor': serializer.toJson<int>(amountMinor),
@@ -7178,7 +7180,7 @@ class TransactionEntry extends DataClass
     String? updatedAt,
     int? id,
     TxType? type,
-    int? walletId,
+    Value<int?> walletId = const Value.absent(),
     Value<int?> toWalletId = const Value.absent(),
     Value<int?> categoryId = const Value.absent(),
     int? amountMinor,
@@ -7196,7 +7198,7 @@ class TransactionEntry extends DataClass
     updatedAt: updatedAt ?? this.updatedAt,
     id: id ?? this.id,
     type: type ?? this.type,
-    walletId: walletId ?? this.walletId,
+    walletId: walletId.present ? walletId.value : this.walletId,
     toWalletId: toWalletId.present ? toWalletId.value : this.toWalletId,
     categoryId: categoryId.present ? categoryId.value : this.categoryId,
     amountMinor: amountMinor ?? this.amountMinor,
@@ -7326,7 +7328,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
   final Value<String> updatedAt;
   final Value<int> id;
   final Value<TxType> type;
-  final Value<int> walletId;
+  final Value<int?> walletId;
   final Value<int?> toWalletId;
   final Value<int?> categoryId;
   final Value<int> amountMinor;
@@ -7363,7 +7365,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
     this.updatedAt = const Value.absent(),
     this.id = const Value.absent(),
     required TxType type,
-    required int walletId,
+    this.walletId = const Value.absent(),
     this.toWalletId = const Value.absent(),
     this.categoryId = const Value.absent(),
     required int amountMinor,
@@ -7376,7 +7378,6 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
     this.note = const Value.absent(),
     this.description = const Value.absent(),
   }) : type = Value(type),
-       walletId = Value(walletId),
        amountMinor = Value(amountMinor),
        occurredAt = Value(occurredAt);
   static Insertable<TransactionEntry> custom({
@@ -7425,7 +7426,7 @@ class TransactionsCompanion extends UpdateCompanion<TransactionEntry> {
     Value<String>? updatedAt,
     Value<int>? id,
     Value<TxType>? type,
-    Value<int>? walletId,
+    Value<int?>? walletId,
     Value<int?>? toWalletId,
     Value<int?>? categoryId,
     Value<int>? amountMinor,
@@ -8586,6 +8587,283 @@ class WalletReconciliationsCompanion
           ..write('walletId: $walletId, ')
           ..write('balanceBeforeMinor: $balanceBeforeMinor, ')
           ..write('balanceAfterMinor: $balanceAfterMinor')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TransactionPhotosTable extends TransactionPhotos
+    with TableInfo<$TransactionPhotosTable, TransactionPhoto> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TransactionPhotosTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  @override
+  late final GeneratedColumn<int> transactionId = GeneratedColumn<int>(
+    'transaction_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES transactions (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _jpegMeta = const VerificationMeta('jpeg');
+  @override
+  late final GeneratedColumn<Uint8List> jpeg = GeneratedColumn<Uint8List>(
+    'jpeg',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [transactionId, position, jpeg];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transaction_photos';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TransactionPhoto> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('jpeg')) {
+      context.handle(
+        _jpegMeta,
+        jpeg.isAcceptableOrUnknown(data['jpeg']!, _jpegMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_jpegMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {transactionId, position};
+  @override
+  TransactionPhoto map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TransactionPhoto(
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}transaction_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      jpeg: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}jpeg'],
+      )!,
+    );
+  }
+
+  @override
+  $TransactionPhotosTable createAlias(String alias) {
+    return $TransactionPhotosTable(attachedDatabase, alias);
+  }
+}
+
+class TransactionPhoto extends DataClass
+    implements Insertable<TransactionPhoto> {
+  final int transactionId;
+  final int position;
+  final Uint8List jpeg;
+  const TransactionPhoto({
+    required this.transactionId,
+    required this.position,
+    required this.jpeg,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['transaction_id'] = Variable<int>(transactionId);
+    map['position'] = Variable<int>(position);
+    map['jpeg'] = Variable<Uint8List>(jpeg);
+    return map;
+  }
+
+  TransactionPhotosCompanion toCompanion(bool nullToAbsent) {
+    return TransactionPhotosCompanion(
+      transactionId: Value(transactionId),
+      position: Value(position),
+      jpeg: Value(jpeg),
+    );
+  }
+
+  factory TransactionPhoto.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TransactionPhoto(
+      transactionId: serializer.fromJson<int>(json['transactionId']),
+      position: serializer.fromJson<int>(json['position']),
+      jpeg: serializer.fromJson<Uint8List>(json['jpeg']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'transactionId': serializer.toJson<int>(transactionId),
+      'position': serializer.toJson<int>(position),
+      'jpeg': serializer.toJson<Uint8List>(jpeg),
+    };
+  }
+
+  TransactionPhoto copyWith({
+    int? transactionId,
+    int? position,
+    Uint8List? jpeg,
+  }) => TransactionPhoto(
+    transactionId: transactionId ?? this.transactionId,
+    position: position ?? this.position,
+    jpeg: jpeg ?? this.jpeg,
+  );
+  TransactionPhoto copyWithCompanion(TransactionPhotosCompanion data) {
+    return TransactionPhoto(
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      position: data.position.present ? data.position.value : this.position,
+      jpeg: data.jpeg.present ? data.jpeg.value : this.jpeg,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionPhoto(')
+          ..write('transactionId: $transactionId, ')
+          ..write('position: $position, ')
+          ..write('jpeg: $jpeg')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(transactionId, position, $driftBlobEquality.hash(jpeg));
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TransactionPhoto &&
+          other.transactionId == this.transactionId &&
+          other.position == this.position &&
+          $driftBlobEquality.equals(other.jpeg, this.jpeg));
+}
+
+class TransactionPhotosCompanion extends UpdateCompanion<TransactionPhoto> {
+  final Value<int> transactionId;
+  final Value<int> position;
+  final Value<Uint8List> jpeg;
+  final Value<int> rowid;
+  const TransactionPhotosCompanion({
+    this.transactionId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.jpeg = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TransactionPhotosCompanion.insert({
+    required int transactionId,
+    required int position,
+    required Uint8List jpeg,
+    this.rowid = const Value.absent(),
+  }) : transactionId = Value(transactionId),
+       position = Value(position),
+       jpeg = Value(jpeg);
+  static Insertable<TransactionPhoto> custom({
+    Expression<int>? transactionId,
+    Expression<int>? position,
+    Expression<Uint8List>? jpeg,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (position != null) 'position': position,
+      if (jpeg != null) 'jpeg': jpeg,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TransactionPhotosCompanion copyWith({
+    Value<int>? transactionId,
+    Value<int>? position,
+    Value<Uint8List>? jpeg,
+    Value<int>? rowid,
+  }) {
+    return TransactionPhotosCompanion(
+      transactionId: transactionId ?? this.transactionId,
+      position: position ?? this.position,
+      jpeg: jpeg ?? this.jpeg,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<int>(transactionId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (jpeg.present) {
+      map['jpeg'] = Variable<Uint8List>(jpeg.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionPhotosCompanion(')
+          ..write('transactionId: $transactionId, ')
+          ..write('position: $position, ')
+          ..write('jpeg: $jpeg, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -11900,6 +12178,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $AssetPurchasesTable assetPurchases = $AssetPurchasesTable(this);
   late final $WalletReconciliationsTable walletReconciliations =
       $WalletReconciliationsTable(this);
+  late final $TransactionPhotosTable transactionPhotos =
+      $TransactionPhotosTable(this);
   late final $BudgetsTable budgets = $BudgetsTable(this);
   late final $BudgetWalletsTable budgetWallets = $BudgetWalletsTable(this);
   late final $CardStatementsTable cardStatements = $CardStatementsTable(this);
@@ -11939,6 +12219,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactions,
     assetPurchases,
     walletReconciliations,
+    transactionPhotos,
     budgets,
     budgetWallets,
     cardStatements,
@@ -12059,6 +12340,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('wallet_reconciliations', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'transactions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('transaction_photos', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -19915,7 +20203,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       Value<String> updatedAt,
       Value<int> id,
       required TxType type,
-      required int walletId,
+      Value<int?> walletId,
       Value<int?> toWalletId,
       Value<int?> categoryId,
       required int amountMinor,
@@ -19935,7 +20223,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<String> updatedAt,
       Value<int> id,
       Value<TxType> type,
-      Value<int> walletId,
+      Value<int?> walletId,
       Value<int?> toWalletId,
       Value<int?> categoryId,
       Value<int> amountMinor,
@@ -19957,9 +20245,9 @@ final class $$TransactionsTableReferences
   static $WalletsTable _walletIdTable(_$AppDatabase db) =>
       db.wallets.createAlias('transactions__wallet_id__wallets__id');
 
-  $$WalletsTableProcessedTableManager get walletId {
-    final $_column = $_itemColumn<int>('wallet_id')!;
-
+  $$WalletsTableProcessedTableManager? get walletId {
+    final $_column = $_itemColumn<int>('wallet_id');
+    if ($_column == null) return null;
     final manager = $$WalletsTableTableManager(
       $_db,
       $_db.wallets,
@@ -20071,6 +20359,27 @@ final class $$TransactionsTableReferences
     ).filter((f) => f.transactionId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_assetPurchasesRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$TransactionPhotosTable, List<TransactionPhoto>>
+  _transactionPhotosRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.transactionPhotos,
+        aliasName: 'transactions__id__transaction_photos__transaction_id',
+      );
+
+  $$TransactionPhotosTableProcessedTableManager get transactionPhotosRefs {
+    final manager = $$TransactionPhotosTableTableManager(
+      $_db,
+      $_db.transactionPhotos,
+    ).filter((f) => f.transactionId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _transactionPhotosRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -20296,6 +20605,31 @@ class $$TransactionsTableFilterComposer
           }) => $$AssetPurchasesTableFilterComposer(
             $db: $db,
             $table: $db.assetPurchases,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> transactionPhotosRefs(
+    Expression<bool> Function($$TransactionPhotosTableFilterComposer f) f,
+  ) {
+    final $$TransactionPhotosTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionPhotos,
+      getReferencedColumn: (t) => t.transactionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionPhotosTableFilterComposer(
+            $db: $db,
+            $table: $db.transactionPhotos,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -20721,6 +21055,32 @@ class $$TransactionsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> transactionPhotosRefs<T extends Object>(
+    Expression<T> Function($$TransactionPhotosTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionPhotosTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionPhotos,
+          getReferencedColumn: (t) => t.transactionId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionPhotosTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionPhotos,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$TransactionsTableTableManager
@@ -20744,6 +21104,7 @@ class $$TransactionsTableTableManager
             bool planPaymentId,
             bool recurringRuleId,
             bool assetPurchasesRefs,
+            bool transactionPhotosRefs,
           })
         > {
   $$TransactionsTableTableManager(_$AppDatabase db, $TransactionsTable table)
@@ -20764,7 +21125,7 @@ class $$TransactionsTableTableManager
                 Value<String> updatedAt = const Value.absent(),
                 Value<int> id = const Value.absent(),
                 Value<TxType> type = const Value.absent(),
-                Value<int> walletId = const Value.absent(),
+                Value<int?> walletId = const Value.absent(),
                 Value<int?> toWalletId = const Value.absent(),
                 Value<int?> categoryId = const Value.absent(),
                 Value<int> amountMinor = const Value.absent(),
@@ -20802,7 +21163,7 @@ class $$TransactionsTableTableManager
                 Value<String> updatedAt = const Value.absent(),
                 Value<int> id = const Value.absent(),
                 required TxType type,
-                required int walletId,
+                Value<int?> walletId = const Value.absent(),
                 Value<int?> toWalletId = const Value.absent(),
                 Value<int?> categoryId = const Value.absent(),
                 required int amountMinor,
@@ -20850,11 +21211,13 @@ class $$TransactionsTableTableManager
                 planPaymentId = false,
                 recurringRuleId = false,
                 assetPurchasesRefs = false,
+                transactionPhotosRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (assetPurchasesRefs) db.assetPurchases,
+                    if (transactionPhotosRefs) db.transactionPhotos,
                   ],
                   addJoins:
                       <
@@ -20988,6 +21351,27 @@ class $$TransactionsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (transactionPhotosRefs)
+                        await $_getPrefetchedData<
+                          TransactionEntry,
+                          $TransactionsTable,
+                          TransactionPhoto
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TransactionsTableReferences
+                              ._transactionPhotosRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TransactionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).transactionPhotosRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.transactionId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -21016,6 +21400,7 @@ typedef $$TransactionsTableProcessedTableManager =
         bool planPaymentId,
         bool recurringRuleId,
         bool assetPurchasesRefs,
+        bool transactionPhotosRefs,
       })
     >;
 typedef $$AssetPurchasesTableCreateCompanionBuilder =
@@ -21982,6 +22367,302 @@ typedef $$WalletReconciliationsTableProcessedTableManager =
       (WalletReconciliation, $$WalletReconciliationsTableReferences),
       WalletReconciliation,
       PrefetchHooks Function({bool walletId})
+    >;
+typedef $$TransactionPhotosTableCreateCompanionBuilder =
+    TransactionPhotosCompanion Function({
+      required int transactionId,
+      required int position,
+      required Uint8List jpeg,
+      Value<int> rowid,
+    });
+typedef $$TransactionPhotosTableUpdateCompanionBuilder =
+    TransactionPhotosCompanion Function({
+      Value<int> transactionId,
+      Value<int> position,
+      Value<Uint8List> jpeg,
+      Value<int> rowid,
+    });
+
+final class $$TransactionPhotosTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $TransactionPhotosTable,
+          TransactionPhoto
+        > {
+  $$TransactionPhotosTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $TransactionsTable _transactionIdTable(_$AppDatabase db) => db
+      .transactions
+      .createAlias('transaction_photos__transaction_id__transactions__id');
+
+  $$TransactionsTableProcessedTableManager get transactionId {
+    final $_column = $_itemColumn<int>('transaction_id')!;
+
+    final manager = $$TransactionsTableTableManager(
+      $_db,
+      $_db.transactions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_transactionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$TransactionPhotosTableFilterComposer
+    extends Composer<_$AppDatabase, $TransactionPhotosTable> {
+  $$TransactionPhotosTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get jpeg => $composableBuilder(
+    column: $table.jpeg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$TransactionsTableFilterComposer get transactionId {
+    final $$TransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionPhotosTableOrderingComposer
+    extends Composer<_$AppDatabase, $TransactionPhotosTable> {
+  $$TransactionPhotosTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get jpeg => $composableBuilder(
+    column: $table.jpeg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$TransactionsTableOrderingComposer get transactionId {
+    final $$TransactionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionPhotosTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TransactionPhotosTable> {
+  $$TransactionPhotosTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get jpeg =>
+      $composableBuilder(column: $table.jpeg, builder: (column) => column);
+
+  $$TransactionsTableAnnotationComposer get transactionId {
+    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionPhotosTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TransactionPhotosTable,
+          TransactionPhoto,
+          $$TransactionPhotosTableFilterComposer,
+          $$TransactionPhotosTableOrderingComposer,
+          $$TransactionPhotosTableAnnotationComposer,
+          $$TransactionPhotosTableCreateCompanionBuilder,
+          $$TransactionPhotosTableUpdateCompanionBuilder,
+          (TransactionPhoto, $$TransactionPhotosTableReferences),
+          TransactionPhoto,
+          PrefetchHooks Function({bool transactionId})
+        > {
+  $$TransactionPhotosTableTableManager(
+    _$AppDatabase db,
+    $TransactionPhotosTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TransactionPhotosTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TransactionPhotosTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TransactionPhotosTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> transactionId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<Uint8List> jpeg = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TransactionPhotosCompanion(
+                transactionId: transactionId,
+                position: position,
+                jpeg: jpeg,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int transactionId,
+                required int position,
+                required Uint8List jpeg,
+                Value<int> rowid = const Value.absent(),
+              }) => TransactionPhotosCompanion.insert(
+                transactionId: transactionId,
+                position: position,
+                jpeg: jpeg,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TransactionPhotosTable, TransactionPhoto>(table),
+                  $$TransactionPhotosTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({transactionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (transactionId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.transactionId,
+                                referencedTable:
+                                    $$TransactionPhotosTableReferences
+                                        ._transactionIdTable(db),
+                                referencedColumn:
+                                    $$TransactionPhotosTableReferences
+                                        ._transactionIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$TransactionPhotosTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TransactionPhotosTable,
+      TransactionPhoto,
+      $$TransactionPhotosTableFilterComposer,
+      $$TransactionPhotosTableOrderingComposer,
+      $$TransactionPhotosTableAnnotationComposer,
+      $$TransactionPhotosTableCreateCompanionBuilder,
+      $$TransactionPhotosTableUpdateCompanionBuilder,
+      (TransactionPhoto, $$TransactionPhotosTableReferences),
+      TransactionPhoto,
+      PrefetchHooks Function({bool transactionId})
     >;
 typedef $$BudgetsTableCreateCompanionBuilder =
     BudgetsCompanion Function({
@@ -24907,6 +25588,8 @@ class $AppDatabaseManager {
       $$AssetPurchasesTableTableManager(_db, _db.assetPurchases);
   $$WalletReconciliationsTableTableManager get walletReconciliations =>
       $$WalletReconciliationsTableTableManager(_db, _db.walletReconciliations);
+  $$TransactionPhotosTableTableManager get transactionPhotos =>
+      $$TransactionPhotosTableTableManager(_db, _db.transactionPhotos);
   $$BudgetsTableTableManager get budgets =>
       $$BudgetsTableTableManager(_db, _db.budgets);
   $$BudgetWalletsTableTableManager get budgetWallets =>

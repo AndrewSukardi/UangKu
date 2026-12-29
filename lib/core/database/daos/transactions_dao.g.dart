@@ -13,6 +13,8 @@ mixin _$TransactionsDaoMixin on DatabaseAccessor<AppDatabase> {
   $PlanPaymentsTable get planPayments => attachedDatabase.planPayments;
   $RecurringRulesTable get recurringRules => attachedDatabase.recurringRules;
   $TransactionsTable get transactions => attachedDatabase.transactions;
+  $TransactionPhotosTable get transactionPhotos =>
+      attachedDatabase.transactionPhotos;
   $RecurringRuleDatesTable get recurringRuleDates =>
       attachedDatabase.recurringRuleDates;
   $TxBookmarksTable get txBookmarks => attachedDatabase.txBookmarks;
@@ -43,6 +45,11 @@ class TransactionsDaoManager {
       );
   $$TransactionsTableTableManager get transactions =>
       $$TransactionsTableTableManager(_db.attachedDatabase, _db.transactions);
+  $$TransactionPhotosTableTableManager get transactionPhotos =>
+      $$TransactionPhotosTableTableManager(
+        _db.attachedDatabase,
+        _db.transactionPhotos,
+      );
   $$RecurringRuleDatesTableTableManager get recurringRuleDates =>
       $$RecurringRuleDatesTableTableManager(
         _db.attachedDatabase,

@@ -166,25 +166,10 @@ class PlansDao extends DatabaseAccessor<AppDatabase> with _$PlansDaoMixin {
     });
   }
 
-  /// Keeps what was already paid, removes the months that have no transaction.
-  Future<void> cancelPlan(int planId) {
-    return transaction(() async {
-      await customUpdate(
-        'DELETE FROM plan_payments WHERE plan_id = ? AND NOT EXISTS '
-        '(SELECT 1 FROM transactions t WHERE t.plan_payment_id = plan_payments.id)',
-        variables: [Variable.withInt(planId)],
-        updates: {planPayments},
-      );
-      await (update(paymentPlans)..where((t) => t.id.equals(planId))).write(
-        const PaymentPlansCompanion(isCancelled: Value(true)),
-      );
-    });
-  }
-
   Future<void> recordLoanRepayments({
     required PlanKind kind,
     required Map<int, int> amounts,
-    required Map<String, int> walletIds,
+    Map<String, int> walletIds = const {},
     required DateTime occurredAt,
     required bool settleAll,
   }) => transaction(() async {
@@ -227,11 +212,10 @@ class PlansDao extends DatabaseAccessor<AppDatabase> with _$PlansDaoMixin {
     for (final code
         in selectedRows.map((row) => row.read<String>('currency')).toSet()) {
       final walletId = walletIds[code];
-      final wallet = walletId == null
-          ? null
-          : await (select(
-              wallets,
-            )..where((w) => w.id.equals(walletId))).getSingleOrNull();
+      if (walletId == null) continue;
+      final wallet = await (select(
+        wallets,
+      )..where((w) => w.id.equals(walletId))).getSingleOrNull();
       if (wallet == null ||
           wallet.isArchived ||
           wallet.currency != code ||
@@ -251,7 +235,7 @@ class PlansDao extends DatabaseAccessor<AppDatabase> with _$PlansDaoMixin {
       final person = row.readNullable<String>('counterparty')?.trim();
       await attachedDatabase.transactionsDao.addEntry(
         type: kind == PlanKind.debt ? TxType.expense : TxType.income,
-        walletId: walletIds[row.read<String>('currency')]!,
+        walletId: walletIds[row.read<String>('currency')],
         amountMinor: amount,
         occurredAt: occurredAt,
         categoryId: categoryId,
@@ -329,7 +313,8 @@ class PlansDao extends DatabaseAccessor<AppDatabase> with _$PlansDaoMixin {
     return customSelect(
       "SELECT DISTINCT t.plan_id, t.wallet_id FROM transactions t "
       "JOIN payment_plans p ON p.id = t.plan_id "
-      "WHERE p.kind IN ('debt', 'receivable') AND p.is_cancelled = 0 AND t.plan_payment_id IS NULL",
+      "WHERE p.kind IN ('debt', 'receivable') AND p.is_cancelled = 0 AND t.plan_payment_id IS NULL "
+      "AND t.wallet_id IS NOT NULL",
       readsFrom: {transactions, paymentPlans},
     ).watch().map((rows) {
       final byPlan = <int, Set<int>>{};
@@ -447,25 +432,6 @@ class PlansDao extends DatabaseAccessor<AppDatabase> with _$PlansDaoMixin {
     );
   }
 
-  /// "How much is already locked in each coming month" (unpaid rows only).
-  Stream<List<MonthLoad>> watchMonthlyLoad() {
-    return customSelect(
-      'SELECT month, currency, total_minor, payments FROM v_plan_monthly_load',
-      readsFrom: {paymentPlans, planPayments, transactions},
-    ).watch().map(
-      (rows) => rows
-          .map(
-            (r) => MonthLoad(
-              month: r.read<String>('month'),
-              currency: r.read<String>('currency'),
-              totalMinor: r.read<int>('total_minor'),
-              payments: r.read<int>('payments'),
-            ),
-          )
-          .toList(),
-    );
-  }
-
   Future<PaymentPlan> _plan(int id) =>
       (select(paymentPlans)..where((t) => t.id.equals(id))).getSingle();
 }
@@ -516,25 +482,3 @@ class PlanPaymentStatus {
   final int paidMinor;
   bool get isPaid => paidMinor >= totalMinor;
 }
-
-class MonthLoad {
-  MonthLoad({
-    required this.month,
-    required this.currency,
-    required this.totalMinor,
-    required this.payments,
-  });
-  final String month; // 'YYYY-MM'
-  final String currency;
-  final int totalMinor;
-  final int payments;
-}
-
-// ------------------------------------------------- TransactionsDao changes
-// addEntry(): replace the loanId / loanInstallmentId parameters with
-//   int? planId, int? planPaymentId
-// pass them to TransactionsCompanion.insert (planId: Value(planId), planPaymentId: Value(planPaymentId))
-// and delete both loansDao.refreshStatus(...) calls (also in updateEntry / deleteEntry),
-// because status is derived now, nothing to refresh.
-// Optional filter for "history of this plan" in watchTransactions():
-//   if (planId != null) conds.add(transactions.planId.equals(planId));

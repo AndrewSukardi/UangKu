@@ -17,9 +17,29 @@ typedef BudgetOverrun = ({BudgetProgress budget, int projectedMinor});
 class BudgetsDao extends DatabaseAccessor<AppDatabase> with _$BudgetsDaoMixin {
   BudgetsDao(super.attachedDatabase);
 
-  Stream<List<Budget>> watchBudgets({bool activeOnly = true}) {
+  Stream<List<Budget>> watchBudgets({
+    bool activeOnly = true,
+    Set<int> walletIds = const {},
+    Set<int> categoryIds = const {},
+  }) {
     final q = select(budgets)..orderBy([(t) => OrderingTerm.asc(t.name)]);
     if (activeOnly) q.where((t) => t.isActive.equals(true));
+    if (categoryIds.isNotEmpty) {
+      q.where((b) => b.categoryId.isNull() | b.categoryId.isIn(categoryIds));
+    }
+    if (walletIds.isNotEmpty) {
+      final scope = budgetWallets;
+      final restricted = selectOnly(scope)..addColumns([scope.budgetId]);
+      final matching = selectOnly(scope)
+        ..addColumns([scope.budgetId])
+        ..where(scope.walletId.isIn(walletIds));
+      q.where(
+        (b) =>
+            b.id.isInQuery(matching) |
+            (b.id.isNotInQuery(restricted) &
+                (b.walletId.isNull() | b.walletId.isIn(walletIds))),
+      );
+    }
     return q.watch();
   }
 
@@ -170,9 +190,6 @@ class BudgetsDao extends DatabaseAccessor<AppDatabase> with _$BudgetsDaoMixin {
   Future<void> setActive(int id, bool active) =>
       updateBudget(id, BudgetsCompanion(isActive: Value(active)));
 
-  Future<void> deleteBudget(int id) =>
-      (delete(budgets)..where((t) => t.id.equals(id))).go();
-
   // Period boundaries depend on today's date: re-subscribe (or invalidate the provider)
   // when the app resumes on a new day.
   Stream<List<BudgetProgress>> watchProgress() {
@@ -195,9 +212,13 @@ class BudgetsDao extends DatabaseAccessor<AppDatabase> with _$BudgetsDaoMixin {
     required DateTime from,
     required DateTime toExclusive,
     required BudgetPeriod period,
+    Set<int> walletIds = const {},
+    Set<int> categoryIds = const {},
   }) => customSelect(
     budgetRangeProgressSql,
     variables: [
+      Variable.withString(jsonEncode(walletIds.toList())),
+      Variable.withString(jsonEncode(categoryIds.toList())),
       Variable.withString(toDbLocal(from)),
       Variable.withString(toDbLocal(toExclusive)),
       Variable.withString(const BudgetPeriodConverter().toSql(period)),

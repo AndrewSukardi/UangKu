@@ -92,7 +92,7 @@ class AssetPurchasesDao extends DatabaseAccessor<AppDatabase>
           : 'Asset purchase (${category.name})';
       final expense = TransactionsCompanion.insert(
         type: TxType.expense,
-        walletId: walletId,
+        walletId: Value(walletId),
         amountMinor: amountMinor,
         occurredAt: '$date 00:00:00',
         note: Value('$label · ${name.trim()}'),

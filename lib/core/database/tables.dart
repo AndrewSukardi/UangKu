@@ -249,8 +249,11 @@ class Transactions extends Table with HasUuid, HasCreatedAt, HasUpdatedAt {
   TextColumn get type => text().map(const TxTypeConverter())();
   // Two FKs point to Wallets, so each needs its own @ReferenceName (Drift requirement).
   @ReferenceName('transactions')
-  IntColumn get walletId =>
-      integer().references(Wallets, #id, onDelete: KeyAction.restrict)();
+  IntColumn get walletId => integer().nullable().references(
+    Wallets,
+    #id,
+    onDelete: KeyAction.restrict,
+  )();
   @ReferenceName('incomingTransfers')
   IntColumn get toWalletId => integer().nullable().references(
     Wallets,
@@ -295,8 +298,26 @@ class Transactions extends Table with HasUuid, HasCreatedAt, HasUpdatedAt {
     "CHECK (occurred_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*')",
     "CHECK ((type = 'transfer' AND to_wallet_id IS NOT NULL AND to_wallet_id <> wallet_id AND category_id IS NULL) "
         "OR (type IN ('income','expense') AND to_wallet_id IS NULL AND to_amount_minor IS NULL))",
+    'CHECK (wallet_id IS NOT NULL OR plan_id IS NOT NULL)',
     'CHECK (plan_payment_id IS NULL OR plan_id IS NOT NULL)',
     "CHECK (plan_id IS NULL OR type <> 'transfer')",
+  ];
+}
+
+// Keep images out of transaction history and aggregate queries.
+class TransactionPhotos extends Table {
+  IntColumn get transactionId =>
+      integer().references(Transactions, #id, onDelete: KeyAction.cascade)();
+  IntColumn get position => integer()();
+  BlobColumn get jpeg => blob()();
+
+  @override
+  Set<Column> get primaryKey => {transactionId, position};
+
+  @override
+  List<String> get customConstraints => [
+    'CHECK (position >= 0)',
+    'CHECK (length(jpeg) BETWEEN 1 AND 196608)',
   ];
 }
 

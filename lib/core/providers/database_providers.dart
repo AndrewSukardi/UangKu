@@ -1,19 +1,5 @@
-// Riverpod wiring for the database. No code generation needed.
-//
-//   pubspec:  flutter pub add flutter_riverpod
-//   main.dart:
-//     void main() => runApp(const ProviderScope(child: MyApp()));
-//   Root widget (runs the catch-up jobs once):
-//     ref.watch(appStartupProvider);
-//
-//   Widgets:
-//     final balances = ref.watch(walletBalancesProvider);      // AsyncValue<List<WalletBalance>>
-//     await ref.read(transactionsDaoProvider).addEntry(...);   // writes: use read
-//
-//   Tests:
-//     ProviderScope(overrides: [
-//       appDatabaseProvider.overrideWithValue(AppDatabase(NativeDatabase.memory())),
-//     ], child: ...)
+import 'dart:typed_data';
+
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,7 +11,6 @@ import '../database/daos/banks_dao.dart';
 import '../database/daos/budgets_dao.dart';
 import '../database/exchange_rates.dart';
 import '../database/daos/categories_dao.dart';
-import '../database/daos/icons_dao.dart';
 import '../database/daos/transactions_dao.dart';
 import '../database/daos/wallets_dao.dart';
 import '../database/daos/plans_dao.dart';
@@ -39,9 +24,6 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
   return db;
 });
 
-final iconsDaoProvider = Provider<IconsDao>(
-  (ref) => ref.watch(appDatabaseProvider).iconsDao,
-);
 final banksDaoProvider = Provider<BanksDao>(
   (ref) => ref.watch(appDatabaseProvider).banksDao,
 );
@@ -54,6 +36,10 @@ final categoriesDaoProvider = Provider<CategoriesDao>(
 final transactionsDaoProvider = Provider<TransactionsDao>(
   (ref) => ref.watch(appDatabaseProvider).transactionsDao,
 );
+final transactionPhotosProvider = StreamProvider.autoDispose
+    .family<List<Uint8List>, int>(
+      (ref, id) => ref.watch(transactionsDaoProvider).watchPhotos(id),
+    );
 final budgetsDaoProvider = Provider<BudgetsDao>(
   (ref) => ref.watch(appDatabaseProvider).budgetsDao,
 );
@@ -85,30 +71,6 @@ final bookmarksProvider = StreamProvider<List<TxBookmark>>(
 final recurringRulesProvider = StreamProvider<List<RecurringRule>>(
   (ref) => ref.watch(transactionsDaoProvider).watchRules(),
 );
-
-/// Catch-up jobs for every app start: post installments whose charge date has arrived
-/// and heal loan statuses. Watch it once in the root widget. After the app resumes on a
-/// new day, call ref.invalidate(appStartupProvider) (and budgetProgressProvider).
-final appStartupProvider = FutureProvider<void>((ref) async {
-  await ref.read(plansDaoProvider).postDueCardPayments();
-});
-// ================================================================= icons / pickers
-final iconsProvider = StreamProvider.autoDispose<List<AppIcon>>(
-  (ref) => ref.watch(iconsDaoProvider).watchIcons(),
-);
-
-/// Provider picker. Examples:
-///   ref.watch(banksProvider((search: null, forWalletType: WalletType.ewallet)))
-///   ref.watch(banksProvider((search: 'ja', forWalletType: null)))
-/// (search is case-insensitive; archived banks are hidden)
-typedef BankQuery = ({String? search, WalletType? forWalletType});
-
-final banksProvider = StreamProvider.autoDispose
-    .family<List<BankWithIcon>, BankQuery>(
-      (ref, q) => ref
-          .watch(banksDaoProvider)
-          .watchBanks(search: q.search, forWalletType: q.forWalletType),
-    );
 
 final rateBookProvider = StreamProvider.autoDispose<RateBook>(
   (ref) => ref.watch(appDatabaseProvider).watchRates(),
@@ -150,16 +112,6 @@ final walletReconciliationsProvider = StreamProvider.autoDispose
       (ref, id) => ref.watch(walletsDaoProvider).watchReconciliations(id),
     );
 
-/// {'IDR': 12500000, 'USD': 30000}
-final netWorthProvider = StreamProvider.autoDispose<Map<String, int>>(
-  (ref) => ref.watch(walletsDaoProvider).watchNetWorth(),
-);
-
-/// Wallets + receivables - debts.
-final netWorthWithPlansProvider = StreamProvider.autoDispose<Map<String, int>>(
-  (ref) => ref.watch(walletsDaoProvider).watchNetWorthWithPlans(),
-);
-
 // ===================================================================== categories
 /// Pass null for both income and expense categories.
 final categoriesProvider = StreamProvider.autoDispose
@@ -176,6 +128,7 @@ class TransactionFilter {
   final int? walletId, categoryId, limit;
   final TxType? type;
   final Set<int> walletIds;
+  final Set<int> categoryIds;
   final Set<TxType> types;
   final bool includeLoans;
   final Set<DateTime> months;
@@ -187,6 +140,7 @@ class TransactionFilter {
     this.type,
     this.limit,
     this.walletIds = const {},
+    this.categoryIds = const {},
     this.types = const {},
     this.includeLoans = false,
     this.months = const {},
@@ -215,6 +169,7 @@ class TransactionFilter {
       other.categoryId == categoryId &&
       other.type == type &&
       setEquals(other.walletIds, walletIds) &&
+      setEquals(other.categoryIds, categoryIds) &&
       setEquals(other.types, types) &&
       other.includeLoans == includeLoans &&
       setEquals(other.months, months) &&
@@ -229,6 +184,7 @@ class TransactionFilter {
     type,
     limit,
     Object.hashAllUnordered(walletIds),
+    Object.hashAllUnordered(categoryIds),
     Object.hashAllUnordered(types),
     includeLoans,
     Object.hashAllUnordered(months),
@@ -238,6 +194,22 @@ class TransactionFilter {
 final transactionMonthsProvider = StreamProvider.autoDispose<List<DateTime>>(
   (ref) => ref.watch(transactionsDaoProvider).watchTransactionMonths(),
 );
+
+final transactionCountProvider = StreamProvider.autoDispose
+    .family<int, TransactionFilter>(
+      (ref, query) => ref
+          .watch(transactionsDaoProvider)
+          .watchHistoryCount(
+            from: query.from,
+            toExclusive: query.toExclusive,
+            walletId: query.walletId,
+            walletIds: query.walletIds,
+            categoryIds: query.categoryIds,
+            types: query.types,
+            includeLoans: query.includeLoans,
+            months: query.months,
+          ),
+    );
 
 final transactionsProvider = StreamProvider.autoDispose
     .family<List<TransactionListItem>, TransactionFilter>(
@@ -251,44 +223,10 @@ final transactionsProvider = StreamProvider.autoDispose
             type: f.type,
             limit: f.limit,
             walletIds: f.walletIds,
+            categoryIds: f.categoryIds,
             types: f.types,
             includeLoans: f.includeLoans,
             months: f.months,
-          ),
-    );
-
-final recentTransactionsProvider =
-    StreamProvider.autoDispose<List<TransactionListItem>>(
-      (ref) => ref.watch(transactionsDaoProvider).watchRecent(),
-    );
-
-/// Income / expense per currency for the month containing the given date.
-final monthSummaryProvider = StreamProvider.autoDispose
-    .family<List<PeriodSummary>, DateTime>(
-      (ref, month) => ref
-          .watch(transactionsDaoProvider)
-          .watchSummary(
-            from: DateTime(month.year, month.month),
-            toExclusive: DateTime(month.year, month.month + 1),
-          ),
-    );
-
-final daySummaryProvider = StreamProvider.autoDispose
-    .family<({int income, int expense}), ({int? walletId, String currency})>(
-      (ref, a) => ref
-          .watch(transactionsDaoProvider)
-          .watchDaySummary(walletId: a.walletId, currency: a.currency),
-    );
-
-/// Pie-chart data: (type, any date in the month).
-final categoryTotalsProvider = StreamProvider.autoDispose
-    .family<List<CategoryTotal>, (TxType, DateTime)>(
-      (ref, args) => ref
-          .watch(transactionsDaoProvider)
-          .watchTotalsByCategory(
-            type: args.$1,
-            from: DateTime(args.$2.year, args.$2.month),
-            toExclusive: DateTime(args.$2.year, args.$2.month + 1),
           ),
     );
 
@@ -308,15 +246,6 @@ final cardAlertsProvider = StreamProvider.autoDispose<List<CardAlert>>(
 
 final creditCardsProvider = StreamProvider.autoDispose<List<CreditCardSummary>>(
   (ref) => ref.watch(creditCardsDaoProvider).watchCards(),
-);
-
-final cardScheduleProvider = StreamProvider.autoDispose<List<CardScheduleItem>>(
-  (ref) => ref.watch(creditCardsDaoProvider).watchSchedule(),
-);
-
-/// Reminders that should fire now (not a stream: read it from your notification job).
-final dueCardRemindersProvider = FutureProvider.autoDispose<List<DueReminder>>(
-  (ref) => ref.watch(creditCardsDaoProvider).dueReminders(),
 );
 
 final cardStatementsProvider = StreamProvider.autoDispose
@@ -345,16 +274,6 @@ final openReceivablesProvider = StreamProvider.autoDispose<List<ReceivableRow>>(
 );
 
 // ======================================================================== plans
-/// kind: debt (hutang) / receivable (piutang) / cardInstallment / null = all.
-typedef PlanQuery = ({PlanKind? kind, int? walletId});
-
-final plansProvider = StreamProvider.autoDispose
-    .family<List<PlanSummary>, PlanQuery>(
-      (ref, q) => ref
-          .watch(plansDaoProvider)
-          .watchPlans(kind: q.kind, walletId: q.walletId),
-    );
-
 final debtPlansProvider = StreamProvider.autoDispose<List<PlanSummary>>(
   (ref) => ref.watch(plansDaoProvider).watchPlans(kind: PlanKind.debt),
 );
@@ -367,14 +286,6 @@ final receivablePlansProvider = StreamProvider.autoDispose<List<PlanSummary>>(
   (ref) => ref.watch(plansDaoProvider).watchPlans(kind: PlanKind.receivable),
 );
 
-/// Installments of one card, or of all cards when null.
-final cardInstallmentPlansProvider = StreamProvider.autoDispose
-    .family<List<PlanSummary>, int?>(
-      (ref, cardWalletId) => ref
-          .watch(plansDaoProvider)
-          .watchPlans(kind: PlanKind.cardInstallment, walletId: cardWalletId),
-    );
-
 final activeCardInstallmentsProvider = StreamProvider.autoDispose
     .family<List<CardInstallmentProgress>, int>(
       (ref, id) => ref
@@ -382,18 +293,9 @@ final activeCardInstallmentsProvider = StreamProvider.autoDispose
           .watchActiveCardInstallments(id, ref.watch(localDayProvider)),
     );
 
-final planPaymentsProvider = StreamProvider.autoDispose
-    .family<List<PlanPaymentStatus>, int>(
-      (ref, planId) => ref.watch(plansDaoProvider).watchPayments(planId),
-    );
-
-final monthlyLoadProvider = StreamProvider.autoDispose<List<MonthLoad>>(
-  (ref) => ref.watch(plansDaoProvider).watchMonthlyLoad(),
-);
-
 /// History of one plan (disbursement + payments).
 final planTransactionsProvider = StreamProvider.autoDispose
-    .family<List<TransactionListItem>, int>(
+    .family<List<TransactionDetails<Wallet?>>, int>(
       (ref, planId) =>
-          ref.watch(transactionsDaoProvider).watchTransactions(planId: planId),
+          ref.watch(transactionsDaoProvider).planEntries(planId).watch(),
     );

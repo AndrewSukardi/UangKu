@@ -117,15 +117,18 @@ class CategoryWithIcon {
 typedef AssetPurchaseItem = ({AssetPurchase purchase, Wallet? wallet});
 
 // ------------------------------------------------------------------ transactions
-class TransactionListItem {
+/// Wallet history always has a source. Loan editing also supports unlinked entries.
+typedef TransactionListItem = TransactionDetails<Wallet>;
+
+class TransactionDetails<W extends Wallet?> {
   final TransactionEntry tx;
-  final Wallet wallet;
+  final W wallet;
   final Category? category;
   final AppIcon? categoryIcon;
   final Wallet? toWallet; // transfers only
   final PaymentPlan? plan;
   final AssetPurchase? assetPurchase;
-  const TransactionListItem({
+  const TransactionDetails({
     required this.tx,
     required this.wallet,
     this.category,
@@ -189,11 +192,13 @@ enum LoanEntryKind {
 class CategoryTotal {
   final int? categoryId; // null = uncategorised
   final String? categoryName;
+  final int? categorySortOrder;
   final String currency;
   final int totalMinor;
   const CategoryTotal({
     required this.categoryId,
     required this.categoryName,
+    required this.categorySortOrder,
     required this.currency,
     required this.totalMinor,
   });
@@ -267,37 +272,6 @@ class CreditCardSummary {
   int get usedMinor => usedFromBalance(balanceMinor);
   int? get availableMinor =>
       creditLimitMinor == null ? null : creditLimitMinor! - usedMinor;
-}
-
-class CardScheduleItem {
-  final int walletId, daysLeft;
-  final String walletName, nextDate; // nextDate: 'YYYY-MM-DD'
-  final CardEvent event;
-  const CardScheduleItem({
-    required this.walletId,
-    required this.walletName,
-    required this.event,
-    required this.nextDate,
-    required this.daysLeft,
-  });
-}
-
-class DueReminder {
-  final int reminderId, walletId, daysBefore, daysLeft;
-  final String walletName, eventDate, remindTime;
-  final String? bankName;
-  final CardEvent event;
-  const DueReminder({
-    required this.reminderId,
-    required this.walletId,
-    required this.walletName,
-    required this.event,
-    required this.eventDate,
-    required this.daysBefore,
-    required this.remindTime,
-    required this.daysLeft,
-    this.bankName,
-  });
 }
 
 extension TransactionDates on TransactionEntry {

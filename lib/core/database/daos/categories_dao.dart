@@ -11,6 +11,9 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase>
     with _$CategoriesDaoMixin {
   CategoriesDao(super.attachedDatabase);
 
+  // Categories created in the editor sort after presets and before Other.
+  static const userCategorySortOrder = 90;
+
   /// Flat list (group by parentId in the UI for a tree).
   Stream<List<Category>> watchCategories({
     CategoryType? type,
@@ -134,7 +137,7 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase>
         name: trimmed,
         type: type,
         iconId: Value(icon.id),
-        sortOrder: const Value(90),
+        sortOrder: const Value(userCategorySortOrder),
       ),
     );
     return CategoryWithIcon(category, icon);
@@ -164,21 +167,4 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase>
 
   Future<void> setArchived(int id, bool archived) =>
       updateCategory(id, CategoriesCompanion(isArchived: Value(archived)));
-
-  /// Throws if the category still has sub-categories. Transactions that used it
-  /// become "uncategorised" automatically.
-  Future<void> deleteCategory(int id) async {
-    final children =
-        await (selectOnly(categories)
-              ..addColumns([categories.id.count()])
-              ..where(categories.parentId.equals(id)))
-            .map((r) => r.read(categories.id.count()))
-            .getSingle();
-    if ((children ?? 0) > 0) {
-      throw StateError(
-        'Category has sub-categories - move or delete them first',
-      );
-    }
-    await (delete(categories)..where((t) => t.id.equals(id))).go();
-  }
 }

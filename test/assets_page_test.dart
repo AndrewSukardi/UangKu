@@ -427,7 +427,7 @@ void main() {
   });
 
   test(
-    'a fresh version 1 database creates and persists the indexed asset log',
+    'a fresh database creates and persists the indexed asset log',
     () async {
       final directory = await Directory.systemTemp.createTemp('uangku-assets-');
       final file = File(
@@ -439,7 +439,7 @@ void main() {
         final version = await db
             .customSelect('PRAGMA user_version')
             .getSingle();
-        expect(version.read<int>('user_version'), 1);
+        expect(version.read<int>('user_version'), db.schemaVersion);
         final walletId = (await createCashWallet(db)).id;
         await db.transactionsDao.addEntry(
           type: TxType.income,

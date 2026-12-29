@@ -1,4 +1,5 @@
 import 'package:UangKu/core/database/app_database.dart';
+import 'package:UangKu/core/database/daos/categories_dao.dart';
 import 'app_language.dart';
 
 // Only localize names shipped with the app. Database keys and user-defined
@@ -37,11 +38,56 @@ const _categoryNames = {
     'Other',
     'Coffee',
     'Fuel',
+    'Family',
+    'Personal care',
+    'Gifts & donations',
+    'Bank Fees',
+    'Dining out',
+    'Food delivery',
+    'Snacks',
+    'Public Transport',
+    'Ride-hailing',
+    'Parking & tolls',
+    'Rent',
+    'Home repairs',
+    'Electricity',
+    'Water',
+    'Internet',
+    'Mobile data',
+    'Subscriptions',
+    'Taxes',
+    'Doctor visits',
+    'Medicine',
+    'Health insurance',
+    'Fitness',
+    'Tuition',
+    'Books',
+    'Clothes',
+    'Electronics',
+    'Childcare',
+    'Family support',
+    'Pets',
+    'Haircut',
+    'Skincare',
+    'Gifts',
+    'Charity',
   },
   CategoryType.income: {
     'Salary',
     'Bonus',
     'Investment',
+    'Side income',
+    'Gifts',
+    'Allowance',
+    'Refunds',
+    'Cashback',
+    'Overtime',
+    'Interest',
+    'Dividends',
+    'Rental Income',
+    'Freelance',
+    'Sales',
+    'Commission',
     'Debt',
     'Receivable repayment',
     'Other',
@@ -57,14 +103,20 @@ const _categoryNames = {
   },
 };
 
-String? categoryDisplayName(String? name, CategoryType type) =>
-    name != null && _categoryNames[type]!.contains(name) ? tr(name) : name;
-
-extension CategoryDisplay on Category {
-  String get displayName => categoryDisplayName(name, type)!;
+String? categoryDisplayName(String? name, CategoryType type, {int? sortOrder}) {
+  // An older custom category can share its name with a newer preset.
+  if (name == null || sortOrder == CategoriesDao.userCategorySortOrder) {
+    return name;
+  }
+  return _categoryNames[type]!.contains(name) ? tr(name) : name;
 }
 
-extension LoanDisplay on TransactionListItem {
+extension CategoryDisplay on Category {
+  String get displayName =>
+      categoryDisplayName(name, type, sortOrder: sortOrder)!;
+}
+
+extension LoanDisplay on TransactionDetails<Wallet?> {
   String? get displayLoanTitle {
     final person = normalizeLoanPerson(plan?.counterparty ?? '');
     if (person.isEmpty) return null;

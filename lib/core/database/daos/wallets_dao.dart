@@ -69,9 +69,6 @@ class WalletsDao extends DatabaseAccessor<AppDatabase> with _$WalletsDaoMixin {
   Future<Wallet?> getWallet(int id) =>
       (select(wallets)..where((t) => t.id.equals(id))).getSingleOrNull();
 
-  Stream<Wallet?> watchWallet(int id) =>
-      (select(wallets)..where((t) => t.id.equals(id))).watchSingleOrNull();
-
   Stream<List<WalletReconciliation>> watchReconciliations(int? walletId) {
     final query = select(walletReconciliations);
     if (walletId != null) query.where((t) => t.walletId.equals(walletId));
@@ -117,28 +114,6 @@ class WalletsDao extends DatabaseAccessor<AppDatabase> with _$WalletsDaoMixin {
       attachedDatabase.planPayments,
     },
   ).map(_toBalance);
-
-  /// Wallets only, per currency: {'IDR': 12500000}
-  Stream<Map<String, int>> watchNetWorth() {
-    return customSelect(
-      'SELECT currency, total_minor FROM v_net_worth',
-      readsFrom: {wallets, transactions},
-    ).watch().map(_toCurrencyMap);
-  }
-
-  /// Wallets + money others owe you - money you owe (active loans only).
-  /// Also depends on loans, so it listens to those tables through the database.
-  Stream<Map<String, int>> watchNetWorthWithPlans() {
-    return customSelect(
-      'SELECT currency, total_minor FROM v_net_worth_with_loans',
-      readsFrom: {
-        wallets,
-        transactions,
-        attachedDatabase.paymentPlans,
-        attachedDatabase.planPayments,
-      },
-    ).watch().map(_toCurrencyMap);
-  }
 
   // ------------------------------------------------------------------ writes
   Future<int> addWallet({
@@ -314,11 +289,6 @@ class WalletsDao extends DatabaseAccessor<AppDatabase> with _$WalletsDaoMixin {
       reservedMinor: r.read<int>('reserved'),
     );
   }
-
-  Map<String, int> _toCurrencyMap(List<QueryRow> rows) => {
-    for (final r in rows)
-      r.read<String>('currency'): r.read<int>('total_minor'),
-  };
 
   Stream<List<String>> watchActiveNames() {
     final q = select(wallets)..where((t) => t.isArchived.equals(false));

@@ -206,6 +206,9 @@ CREATE TRIGGER trg_tx_plan_rules_ins
 BEFORE INSERT ON transactions
 WHEN NEW.plan_id IS NOT NULL
 BEGIN
+    SELECT RAISE(ABORT, 'card installments require a wallet')
+    WHERE NEW.wallet_id IS NULL
+      AND (SELECT kind FROM payment_plans WHERE id = NEW.plan_id) = 'card_installment';
     SELECT RAISE(ABORT, 'wallet currency must match plan currency')
     WHERE (SELECT currency FROM wallets WHERE id = NEW.wallet_id)
        <> (SELECT currency FROM payment_plans WHERE id = NEW.plan_id);
@@ -230,6 +233,9 @@ CREATE TRIGGER trg_tx_plan_rules_upd
 BEFORE UPDATE OF plan_id, plan_payment_id, type, wallet_id ON transactions
 WHEN NEW.plan_id IS NOT NULL
 BEGIN
+    SELECT RAISE(ABORT, 'card installments require a wallet')
+    WHERE NEW.wallet_id IS NULL
+      AND (SELECT kind FROM payment_plans WHERE id = NEW.plan_id) = 'card_installment';
     SELECT RAISE(ABORT, 'wallet currency must match plan currency')
     WHERE (SELECT currency FROM wallets WHERE id = NEW.wallet_id)
        <> (SELECT currency FROM payment_plans WHERE id = NEW.plan_id);
@@ -492,6 +498,7 @@ $_budgetScopes
 today(d) AS (SELECT date('now','localtime')),
 $_budgetCycle
 r AS (SELECT * FROM cycles),
+charges AS (SELECT * FROM transactions),
 $_budgetSpending
 ''';
 
@@ -509,6 +516,7 @@ r AS (
     WHERE (r.is_combined OR w.currency = r.currency)
       $_budgetScopeMatch
 ),
+charges AS (SELECT * FROM transactions),
 $_budgetSpending
 ''';
 
@@ -541,11 +549,20 @@ cycles AS (
 const String budgetRangeProgressSql =
     '''
 $_budgetScopes
+filter_wallets AS (SELECT value AS id FROM json_each(?)),
+filter_categories AS (SELECT value AS id FROM json_each(?)),
 r AS (
     SELECT bd.*, sw.wallet_ids, date(?) AS period_start, date(?) AS period_end_excl
     FROM budgets bd
     LEFT JOIN selected_wallets sw ON sw.budget_id = bd.id
     WHERE bd.is_active = 1 AND bd.period = ?
+),
+charges AS (
+    SELECT * FROM transactions
+    WHERE (NOT EXISTS (SELECT 1 FROM filter_wallets)
+       OR wallet_id IN (SELECT id FROM filter_wallets))
+      AND (NOT EXISTS (SELECT 1 FROM filter_categories)
+       OR category_id IN (SELECT id FROM filter_categories))
 ),
 $_budgetSpending
 ORDER BY used_percent DESC
@@ -569,7 +586,7 @@ s AS (
     SELECT r.*,
            COALESCE((
              SELECT SUM(tx.amount_minor)
-             FROM transactions tx
+             FROM charges tx
              JOIN wallets w ON w.id = tx.wallet_id
              WHERE tx.type = 'expense'
                AND w.currency = r.currency
@@ -579,7 +596,7 @@ s AS (
            ), 0) AS spent_minor,
            CASE WHEN r.is_combined THEN (
              SELECT json_group_array(json_array(w.currency, tx.occurred_at, tx.amount_minor))
-             FROM transactions tx JOIN wallets w ON w.id = tx.wallet_id
+             FROM charges tx JOIN wallets w ON w.id = tx.wallet_id
              WHERE tx.type = 'expense' AND w.currency <> r.currency
                AND tx.occurred_at >= r.period_start
                AND tx.occurred_at < r.period_end_excl

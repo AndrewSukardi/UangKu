@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 
 import '../assets/category_icons.dart';
 import 'app_database.dart';
+import 'category_defaults_v2.dart';
 
 Future<void> seedDefaults(AppDatabase db) async {
   await db.batch((b) {
@@ -157,6 +158,9 @@ Future<void> seedDefaults(AppDatabase db) async {
   await cat('Fee', t, CategoryGlyph.fee, color: '#16A34A');
 
   await _seedAssetCategories(db);
+  for (final statement in categoryDefaultsV2) {
+    await db.customStatement(statement);
+  }
 }
 
 Future<void> _seedAssetCategories(AppDatabase db) async {

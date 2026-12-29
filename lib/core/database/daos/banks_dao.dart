@@ -111,13 +111,10 @@ class BanksDao extends DatabaseAccessor<AppDatabase> with _$BanksDaoMixin {
   Future<Bank?> getBank(int id) =>
       (select(banks)..where((t) => t.id.equals(id))).getSingleOrNull();
 
-  Stream<Bank?> watchBank(int id) =>
-      (select(banks)..where((t) => t.id.equals(id))).watchSingleOrNull();
-
   // ----------------------------------------------------------- add / edit custom
   /// A bank / digital bank / e-wallet that is not in the built-in list.
   ///  - [color]  '#RRGGBB' (brand colour; wallets of this bank follow it).
-  ///  - [iconId] an icon from IconsDao.watchIcons() (IconAssets PNG or uploaded). If you pass
+  ///  - [iconId] a stored icon (IconAssets PNG or uploaded). If you pass
   ///    neither [iconId] nor [svg], a default is used: the bank icon (bank / digital bank) or
   ///    the phone icon (e-wallet).
   ///  - [svg]    optional SVG markup (not a file path) to use as the logo instead of an icon.
@@ -147,40 +144,12 @@ class BanksDao extends DatabaseAccessor<AppDatabase> with _$BanksDaoMixin {
     );
   }
 
-  /// Change how a custom bank looks. Provide EITHER [svg] OR [iconId] (svg wins);
-  /// [color] null removes the colour.
-  Future<void> setCustomAppearance(
-    int bankId, {
-    String? color,
-    int? iconId,
-    String? svg,
-  }) {
-    _validateSvg(svg);
-    _validateColor(color);
-    return (update(
-      banks,
-    )..where((t) => t.id.equals(bankId) & t.isBuiltin.equals(false))).write(
-      BanksCompanion(
-        color: Value(color?.toUpperCase()),
-        logoSvg: Value(svg),
-        iconId: Value(svg != null ? null : iconId),
-        logoAsset: const Value(null),
-      ),
-    );
-  }
-
   Future<void> updateBank(int id, BanksCompanion changes) =>
       (update(banks)..where((t) => t.id.equals(id))).write(changes);
 
   /// Hide a bank from the picker without touching wallets that use it.
   Future<void> setArchived(int id, bool archived) =>
       updateBank(id, BanksCompanion(isArchived: Value(archived)));
-
-  /// Built-in banks cannot be deleted (archive them). Wallets that used a deleted custom
-  /// bank lose the link (bankId becomes null) but keep their own colour, if any.
-  Future<int> deleteCustomBank(int id) => (delete(
-    banks,
-  )..where((t) => t.id.equals(id) & t.isBuiltin.equals(false))).go();
 
   // ------------------------------------------------------------------- helpers
   Future<int?> _defaultIconId(BankType type) async {

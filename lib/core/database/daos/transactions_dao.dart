@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../app_database.dart';
@@ -11,6 +13,7 @@ typedef _OpenLoan = ({ReceivableRow balance, int? paymentId});
 @DriftAccessor(
   tables: [
     Transactions,
+    TransactionPhotos,
     Wallets,
     Categories,
     PaymentPlans,
@@ -24,11 +27,42 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     with _$TransactionsDaoMixin {
   TransactionsDao(super.attachedDatabase);
 
+  Stream<List<Uint8List>> watchPhotos(int transactionId) =>
+      (select(transactionPhotos)
+            ..where((p) => p.transactionId.equals(transactionId))
+            ..orderBy([(p) => OrderingTerm.asc(p.position)]))
+          .watch()
+          .map((rows) => [for (final row in rows) row.jpeg]);
+
+  Stream<Uint8List?> watchPhoto(int transactionId) =>
+      watchPhotos(transactionId).map((photos) => photos.firstOrNull);
+
+  Future<void> setPhoto(int transactionId, Uint8List? jpeg) =>
+      setPhotos(transactionId, [?jpeg]);
+
+  Future<void> setPhotos(int transactionId, List<Uint8List> photos) =>
+      transaction(() async {
+        await (delete(
+          transactionPhotos,
+        )..where((p) => p.transactionId.equals(transactionId))).go();
+        if (photos.isEmpty) return;
+        await batch(
+          (batch) => batch.insertAll(transactionPhotos, [
+            for (final (position, jpeg) in photos.indexed)
+              TransactionPhoto(
+                transactionId: transactionId,
+                position: position,
+                jpeg: jpeg,
+              ),
+          ]),
+        );
+      });
+
   // ------------------------------------------------------------------ writes
-  /// Income or expense. Pass [loanId] (+ [loanInstallmentId]) for loan money.
+  /// Only a loan entry can omit the wallet.
   Future<int> addEntry({
     required TxType type,
-    required int walletId,
+    required int? walletId,
     required int amountMinor,
     required DateTime occurredAt,
     int? categoryId,
@@ -44,7 +78,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     return into(transactions).insert(
       TransactionsCompanion.insert(
         type: type,
-        walletId: walletId,
+        walletId: Value(walletId),
         amountMinor: amountMinor,
         occurredAt: toDbLocal(occurredAt),
         categoryId: Value(categoryId),
@@ -72,7 +106,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
   }) => into(transactions).insert(
     TransactionsCompanion.insert(
       type: TxType.transfer,
-      walletId: fromWalletId,
+      walletId: Value(fromWalletId),
       toWalletId: Value(toWalletId),
       amountMinor: amountMinor,
       feeMinor: Value(feeMinor),
@@ -84,27 +118,29 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     ),
   );
 
-  Future<void> updateEntry(int id, TransactionsCompanion changes) =>
-      transaction(() async {
-        final linked = await (select(
-          attachedDatabase.assetPurchases,
-        )..where((row) => row.transactionId.equals(id))).getSingleOrNull();
-        if (linked != null) {
-          throw StateError('Edit this expense through its asset purchase.');
-        }
-        if (changes.amountMinor.present) {
-          final entry = await getEntry(id);
-          if (entry != null) {
-            await _adjustLoanForEntry(
-              entry,
-              changes.amountMinor.value - entry.amountMinor,
-            );
-          }
-        }
-        await (update(
-          transactions,
-        )..where((t) => t.id.equals(id))).write(changes);
-      });
+  Future<void> updateEntry(
+    int id,
+    TransactionsCompanion changes,
+  ) => transaction(() async {
+    final linked = await (select(
+      attachedDatabase.assetPurchases,
+    )..where((row) => row.transactionId.equals(id))).getSingleOrNull();
+    if (linked != null) {
+      throw StateError('Edit this expense through its asset purchase.');
+    }
+    final entry = await getEntry(id);
+    if (entry == null) return;
+    if (changes.amountMinor.present) {
+      await _adjustLoanForEntry(
+        entry,
+        changes.amountMinor.value - entry.amountMinor,
+      );
+    }
+    await (update(transactions)..where((t) => t.id.equals(id))).write(changes);
+    if (changes.walletId.present && changes.walletId.value != entry.walletId) {
+      await _syncOpeningWallet(entry);
+    }
+  });
 
   Future<int> duplicateEntry(int id) => transaction(() async {
     final entry = await getEntry(id);
@@ -135,7 +171,21 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
       }
     }
     await (delete(transactions)..where((t) => t.id.equals(id))).go();
+    await _syncOpeningWallet(entry);
   });
+
+  // The first opening supplies the plan's optional default wallet.
+  Future<void> _syncOpeningWallet(TransactionEntry entry) async {
+    final planId = entry.planId;
+    if (planId == null || entry.planPaymentId != null) return;
+    await customUpdate(
+      'UPDATE payment_plans SET wallet_id = (SELECT wallet_id FROM transactions '
+      'WHERE plan_id = ? AND plan_payment_id IS NULL ORDER BY id LIMIT 1) '
+      "WHERE id = ? AND kind IN ('debt', 'receivable')",
+      variables: [Variable.withInt(planId), Variable.withInt(planId)],
+      updates: {paymentPlans},
+    );
+  }
 
   // ------------------------------------------------------------------- reads
   Future<TransactionEntry?> getEntry(int id) =>
@@ -143,7 +193,9 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
 
   Stream<List<DateTime>> watchTransactionMonths() {
     final month = transactions.occurredAt.substr(1, 7);
-    return (selectOnly(transactions, distinct: true)..addColumns([month]))
+    return (selectOnly(transactions, distinct: true)
+          ..addColumns([month])
+          ..where(transactions.walletId.isNotNull()))
         .map((row) => DateTime.parse('${row.read(month)!}-01'))
         .watch();
   }
@@ -159,6 +211,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     int? limit,
     int? planId,
     Set<int> walletIds = const {},
+    Set<int> categoryIds = const {},
     Set<TxType> types = const {},
     bool includeLoans = false,
     Set<DateTime> months = const {},
@@ -168,6 +221,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
       toExclusive: toExclusive,
       walletId: walletId,
       walletIds: walletIds,
+      categoryIds: categoryIds,
       types: types,
       includeLoans: includeLoans,
       months: months,
@@ -232,7 +286,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     final categoryIds = <int>{};
     final planIds = <int>{};
     for (final (:tx, purchase: _) in rows) {
-      walletIds.add(tx.walletId);
+      if (tx.walletId case final id?) walletIds.add(id);
       if (tx.toWalletId case final id?) walletIds.add(id);
       if (tx.categoryId case final id?) categoryIds.add(id);
       if (tx.planId case final id?) planIds.add(id);
@@ -312,11 +366,41 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     withIcons: false,
   ).get();
 
-  Future<List<TransactionListItem>> getLoanDisbursements(int planId) =>
-      _transactionItems([
-        transactions.planId.equals(planId),
-        transactions.planPaymentId.isNull(),
-      ]).get();
+  // A plan's own history includes entries that never posted to a wallet.
+  Selectable<TransactionDetails<Wallet?>> planEntries(
+    int planId, {
+    bool openingsOnly = false,
+  }) {
+    final icons = attachedDatabase.appIcons;
+    final query =
+        select(transactions).join([
+            innerJoin(
+              paymentPlans,
+              paymentPlans.id.equalsExp(transactions.planId),
+            ),
+            leftOuterJoin(wallets, wallets.id.equalsExp(transactions.walletId)),
+            leftOuterJoin(
+              categories,
+              categories.id.equalsExp(transactions.categoryId),
+            ),
+            leftOuterJoin(icons, icons.id.equalsExp(categories.iconId)),
+          ])
+          ..where(transactions.planId.equals(planId))
+          ..orderBy(_historyOrder);
+    if (openingsOnly) query.where(transactions.planPaymentId.isNull());
+    return query.map(
+      (row) => TransactionDetails<Wallet?>(
+        tx: row.readTable(transactions),
+        wallet: row.readTableOrNull(wallets),
+        plan: row.readTable(paymentPlans),
+        category: row.readTableOrNull(categories),
+        categoryIcon: row.readTableOrNull(icons),
+      ),
+    );
+  }
+
+  Future<List<TransactionDetails<Wallet?>>> getLoanDisbursements(int planId) =>
+      planEntries(planId, openingsOnly: true).get();
 
   Selectable<TransactionListItem> _transactionItems(
     List<Expression<bool>> conds, {
@@ -371,6 +455,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     DateTime? toExclusive,
     int? walletId,
     required Set<int> walletIds,
+    Set<int> categoryIds = const {},
     required Set<TxType> types,
     required bool includeLoans,
     required Set<DateTime> months,
@@ -391,6 +476,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
       toExclusive: toExclusive,
       walletId: walletId,
       walletIds: walletIds,
+      categoryIds: categoryIds,
       types: types,
       includeLoans: includeLoans,
       months: months,
@@ -404,11 +490,16 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     DateTime? toExclusive,
     int? walletId,
     required Set<int> walletIds,
+    Set<int> categoryIds = const {},
     required Set<TxType> types,
     required bool includeLoans,
     required Set<DateTime> months,
   }) {
-    final conds = <Expression<bool>>[];
+    // Unlinked loans affect outstanding balances, not wallet history or reports.
+    final conds = <Expression<bool>>[transactions.walletId.isNotNull()];
+    if (categoryIds.isNotEmpty) {
+      conds.add(transactions.categoryId.isIn(categoryIds));
+    }
     if (from != null) {
       conds.add(transactions.occurredAt.isBiggerOrEqualValue(toDbLocal(from)));
     }
@@ -452,27 +543,33 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     return conds;
   }
 
-  Stream<List<TransactionListItem>> watchRecent({int limit = 30}) =>
-      watchTransactions(limit: limit);
-
   /// Spending (or income) per category in a period, per currency. Pie-chart data.
   Stream<List<CategoryTotal>> watchTotalsByCategory({
     required TxType type,
     required DateTime from,
     required DateTime toExclusive,
+    Set<int> walletIds = const {},
+    Set<int> categoryIds = const {},
   }) {
     return customSelect(
-      'SELECT c.id AS category_id, c.name AS category_name, w.currency AS currency, '
+      'SELECT c.id AS category_id, c.name AS category_name, '
+      'c.sort_order AS category_sort_order, w.currency AS currency, '
       'SUM(t.amount_minor) AS total_minor '
       'FROM transactions t '
       'JOIN wallets w ON w.id = t.wallet_id '
       'LEFT JOIN categories c ON c.id = t.category_id '
       'WHERE t.type = ? AND t.occurred_at >= ? AND t.occurred_at < ? '
+      '${walletIds.isEmpty ? '' : _walletScope} '
+      '${categoryIds.isEmpty ? '' : _categoryScope} '
       'GROUP BY c.id, w.currency ORDER BY total_minor DESC',
       variables: [
         Variable.withString(const TxTypeConverter().toSql(type)),
         Variable.withString(toDbLocal(from)),
         Variable.withString(toDbLocal(toExclusive)),
+        if (walletIds.isNotEmpty)
+          Variable.withString(jsonEncode(walletIds.toList())),
+        if (categoryIds.isNotEmpty)
+          Variable.withString(jsonEncode(categoryIds.toList())),
       ],
       readsFrom: {transactions, categories, wallets},
     ).watch().map(
@@ -481,6 +578,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
             (r) => CategoryTotal(
               categoryId: r.readNullable<int>('category_id'),
               categoryName: r.readNullable<String>('category_name'),
+              categorySortOrder: r.readNullable<int>('category_sort_order'),
               currency: r.read<String>('currency'),
               totalMinor: r.read<int>('total_minor'),
             ),
@@ -489,19 +587,18 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     );
   }
 
-  /// Income / expense totals per currency (transfers are ignored).
-  Stream<List<PeriodSummary>> watchSummary({
-    required DateTime from,
-    required DateTime toExclusive,
-  }) => watchSummaries([
-    (start: from, end: toExclusive),
-  ]).map((rows) => rows.single);
+  static const _walletScope =
+      'AND t.wallet_id IN (SELECT value FROM json_each(?))';
+  static const _categoryScope =
+      'AND t.category_id IN (SELECT value FROM json_each(?))';
 
   /// One live query for the chart. Each range has an exclusive end. Keep
   /// empty buckets and the caller's order, even for uneven calendar ranges.
   Stream<List<List<PeriodSummary>>> watchSummaries(
-    List<({DateTime start, DateTime end})> ranges,
-  ) {
+    List<({DateTime start, DateTime end})> ranges, {
+    Set<int> walletIds = const {},
+    Set<int> categoryIds = const {},
+  }) {
     final count = ranges.length;
     if (count == 0) return Stream.value(const []);
     final values = List.generate(count, (i) => '($i, ?, ?)').join(',');
@@ -513,12 +610,18 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
       'FROM periods p JOIN transactions t ON t.occurred_at >= p.start_at AND t.occurred_at < p.end_at '
       'JOIN wallets w ON w.id = t.wallet_id '
       "WHERE t.type IN ('income','expense') "
+      '${walletIds.isEmpty ? '' : _walletScope} '
+      '${categoryIds.isEmpty ? '' : _categoryScope} '
       'GROUP BY p.bucket, w.currency ORDER BY p.bucket, w.currency',
       variables: [
         for (final range in ranges) ...[
           Variable.withString(toDbLocal(range.start)),
           Variable.withString(toDbLocal(range.end)),
         ],
+        if (walletIds.isNotEmpty)
+          Variable.withString(jsonEncode(walletIds.toList())),
+        if (categoryIds.isNotEmpty)
+          Variable.withString(jsonEncode(categoryIds.toList())),
       ],
       readsFrom: {transactions, wallets},
     ).watch().map((rows) {
@@ -536,31 +639,6 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     });
   }
 
-  Stream<({int income, int expense})> watchDaySummary({
-    int? walletId, // null = all wallets
-    required String currency,
-  }) {
-    final db = attachedDatabase;
-    return customSelect(
-      "SELECT "
-      "COALESCE(SUM(CASE WHEN t.type = 'income'  THEN t.amount_minor END), 0) AS income, "
-      "COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount_minor END), 0) AS expense "
-      "FROM transactions t JOIN wallets w ON w.id = t.wallet_id "
-      "WHERE t.type IN ('income','expense') "
-      "AND date(t.occurred_at) = date('now','localtime') "
-      "AND w.currency = ? AND (? IS NULL OR t.wallet_id = ?)",
-      variables: [
-        Variable.withString(currency),
-        Variable<int>(walletId),
-        Variable<int>(walletId),
-      ],
-      readsFrom: {db.transactions, db.wallets},
-    ).watch().map((rows) {
-      final r = rows.first;
-      return (income: r.read<int>('income'), expense: r.read<int>('expense'));
-    });
-  }
-
   Future<int> planOutstanding(int planId) async {
     final r = await customSelect(
       'SELECT CASE WHEN p.is_cancelled = 1 THEN 0 ELSE p.principal_minor - COALESCE((SELECT SUM(t.amount_minor) '
@@ -574,13 +652,15 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
 
   Future<int> lendMoney({
     required String counterparty,
-    required int walletId,
+    int? walletId,
     required String currency,
     required int amountMinor,
     required DateTime occurredAt,
     String? note,
     String? description,
+    List<Uint8List> photos = const [],
   }) => _recordLoanDisbursement(
+    photos: photos,
     kind: PlanKind.receivable,
     counterparty: counterparty,
     walletId: walletId,
@@ -594,7 +674,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
   /// Someone pays you back (partial or full).
   Future<int> receiveRepayment({
     required int planId,
-    required int walletId,
+    int? walletId,
     required int amountMinor,
     required DateTime occurredAt,
     String? note,
@@ -709,13 +789,15 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
 
   Future<int> borrowMoney({
     required String counterparty,
-    required int walletId,
+    int? walletId,
     required String currency,
     required int amountMinor,
     required DateTime occurredAt,
     String? note,
     String? description,
+    List<Uint8List> photos = const [],
   }) => _recordLoanDisbursement(
+    photos: photos,
     kind: PlanKind.debt,
     counterparty: counterparty,
     walletId: walletId,
@@ -727,9 +809,10 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
   );
 
   Future<int> _recordLoanDisbursement({
+    required List<Uint8List> photos,
     required PlanKind kind,
     required String counterparty,
-    required int walletId,
+    int? walletId,
     required String currency,
     required int amountMinor,
     required DateTime occurredAt,
@@ -783,7 +866,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
         principal + amountMinor,
       );
     }
-    await addEntry(
+    final transactionId = await addEntry(
       type: kind == PlanKind.debt ? TxType.income : TxType.expense,
       walletId: walletId,
       amountMinor: amountMinor,
@@ -793,6 +876,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
       description: description,
       planId: planId,
     );
+    if (photos.isNotEmpty) await setPhotos(transactionId, photos);
     return planId;
   });
 
@@ -888,7 +972,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
   /// You pay your debt back (partial or full).
   Future<int> payDebt({
     required int planId,
-    required int walletId,
+    int? walletId,
     required int amountMinor,
     required DateTime occurredAt,
     String? note,
@@ -906,7 +990,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
   Future<int> _recordLoanRepayment({
     required PlanKind kind,
     required int planId,
-    required int walletId,
+    int? walletId,
     required int amountMinor,
     required DateTime occurredAt,
     required String? note,
@@ -1243,12 +1327,6 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
     return q.watch();
   }
 
-  Future<List<RecurringRuleDate>> getRuleDates(int ruleId) =>
-      (select(recurringRuleDates)
-            ..where((d) => d.ruleId.equals(ruleId))
-            ..orderBy([(d) => OrderingTerm.asc(d.dueDate)]))
-          .get();
-
   Stream<List<RecurringRuleDate>> watchRuleDates() =>
       select(recurringRuleDates).watch();
 
@@ -1284,10 +1362,6 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
       (update(recurringRules)..where((r) => r.id.equals(id))).write(
         RecurringRulesCompanion(isActive: Value(active)),
       );
-
-  /// Only future transactions change. Posted ones stay as they are.
-  Future<void> updateRule(int id, RecurringRulesCompanion changes) =>
-      (update(recurringRules)..where((r) => r.id.equals(id))).write(changes);
 
   /// Posted transactions stay (their recurring_rule_id becomes null).
   Future<void> deleteRule(int id) =>
@@ -1347,7 +1421,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
             await (select(txBookmarks)..where(
                   (b) =>
                       b.type.equalsValue(t.type) &
-                      b.walletId.equals(t.walletId) &
+                      b.walletId.equals(t.walletId!) &
                       b.amountMinor.equals(t.amountMinor),
                 ))
                 .get();
@@ -1359,7 +1433,7 @@ class TransactionsDao extends DatabaseAccessor<AppDatabase>
         return addBookmark(
           name: name ?? fallback,
           type: t.type,
-          walletId: t.walletId,
+          walletId: t.walletId!,
           toWalletId: t.toWalletId,
           categoryId: t.categoryId,
           amountMinor: t.amountMinor,

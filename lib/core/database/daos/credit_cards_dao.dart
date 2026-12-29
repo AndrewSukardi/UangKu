@@ -55,30 +55,6 @@ class CreditCardsDao extends DatabaseAccessor<AppDatabase>
     );
   }
 
-  /// Next statement / release / due date of every active card.
-  Stream<List<CardScheduleItem>> watchSchedule() {
-    return customSelect(
-      'SELECT s.wallet_id, w.name AS wallet_name, s.event, s.next_date, s.days_left '
-      'FROM v_card_schedule s JOIN wallets w ON w.id = s.wallet_id '
-      'ORDER BY s.next_date, w.name',
-      readsFrom: {wallets},
-    ).watch().map(
-      (rows) => rows
-          .map(
-            (r) => CardScheduleItem(
-              walletId: r.read<int>('wallet_id'),
-              walletName: r.read<String>('wallet_name'),
-              event: const CardEventConverter().fromSql(
-                r.read<String>('event'),
-              ),
-              nextDate: r.read<String>('next_date'),
-              daysLeft: r.read<int>('days_left'),
-            ),
-          )
-          .toList(),
-    );
-  }
-
   // -------------------------------------------------------------- statements
   Stream<List<CardStatement>> watchStatements(int walletId) {
     return (select(cardStatements)
@@ -112,17 +88,6 @@ class CreditCardsDao extends DatabaseAccessor<AppDatabase>
       ),
     );
   }
-
-  Future<void> setStatementPaid(int statementId, bool paid) =>
-      (update(cardStatements)..where((t) => t.id.equals(statementId))).write(
-        CardStatementsCompanion(
-          isPaid: Value(paid),
-          paidAt: Value(paid ? toDbLocal(DateTime.now()) : null),
-        ),
-      );
-
-  Future<void> deleteStatement(int id) =>
-      (delete(cardStatements)..where((t) => t.id.equals(id))).go();
 
   // --------------------------------------------------------------- reminders
   Stream<List<CardAlert>> watchPaymentAlerts({DateTime? asOf}) {
@@ -256,42 +221,4 @@ class CreditCardsDao extends DatabaseAccessor<AppDatabase>
       ),
     );
   }
-
-  Future<void> setReminderEnabled(int id, bool enabled) =>
-      (update(cardReminders)..where((t) => t.id.equals(id))).write(
-        CardRemindersCompanion(isEnabled: Value(enabled)),
-      );
-
-  Future<void> deleteReminder(int id) =>
-      (delete(cardReminders)..where((t) => t.id.equals(id))).go();
-
-  /// Reminders whose trigger date has arrived and were not notified for this event date.
-  Future<List<DueReminder>> dueReminders() async {
-    final rows = await customSelect(
-      'SELECT reminder_id, wallet_id, wallet_name, bank_name, event, '
-      'event_date, days_before, remind_time, days_left FROM v_card_reminders_due',
-      readsFrom: {cardReminders, wallets},
-    ).get();
-    return rows
-        .map(
-          (r) => DueReminder(
-            reminderId: r.read<int>('reminder_id'),
-            walletId: r.read<int>('wallet_id'),
-            walletName: r.read<String>('wallet_name'),
-            bankName: r.readNullable<String>('bank_name'),
-            event: const CardEventConverter().fromSql(r.read<String>('event')),
-            eventDate: r.read<String>('event_date'),
-            daysBefore: r.read<int>('days_before'),
-            remindTime: r.read<String>('remind_time'),
-            daysLeft: r.read<int>('days_left'),
-          ),
-        )
-        .toList();
-  }
-
-  /// Call after showing the notification so it does not fire again for this date.
-  Future<void> markNotified(int reminderId, String eventDate) =>
-      (update(cardReminders)..where((t) => t.id.equals(reminderId))).write(
-        CardRemindersCompanion(lastNotifiedEvent: Value(eventDate)),
-      );
 }
